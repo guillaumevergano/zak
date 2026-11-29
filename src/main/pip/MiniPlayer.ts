@@ -13,6 +13,9 @@ const MARGIN = 20
 /**
  * The floating video above everything else in its page: the top layer (a popover) escapes the
  * page's boxes, and these rules (user origin, so above the site's own) make it fill the view.
+ * Everything else in the page is hidden (all but the video and what holds it): a site that moves
+ * its video in the document closes the popover, and its own interface (YouTube's header, its
+ * suggestions…) would then show over the video. STATE_SCRIPT puts the video back on top.
  */
 const FLOATING_CSS = `video[data-zak-floating] {
   position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
@@ -21,7 +24,10 @@ const FLOATING_CSS = `video[data-zak-floating] {
   transform: none !important; object-fit: contain !important; background: #000 !important;
   visibility: visible !important; opacity: 1 !important; z-index: 2147483647 !important;
 }
-video[data-zak-floating]::backdrop { background: #000 !important; }`
+video[data-zak-floating]::backdrop { background: #000 !important; }
+html:has(video[data-zak-floating]) body *:not(video[data-zak-floating]):not(:has(video[data-zak-floating])) {
+  visibility: hidden !important;
+}`
 
 /** Lifts the chosen video into the top layer; its size, or null when there is none. */
 const liftScript = (skipMuted: boolean, autoplayed: boolean): string => `(() => {
@@ -59,7 +65,20 @@ const PAUSE_SCRIPT = `(() => { const video = window.__zakFloating; if (video) vi
 
 const STATE_SCRIPT = `(() => {
   const video = window.__zakFloating
-  return video ? { playing: !video.paused && !video.ended } : null
+  if (!video) return null
+  // Moved in its document by the site: out of the top layer, so back in.
+  if (video.isConnected && video.hasAttribute('popover') && !video.matches(':popover-open')) {
+    try { video.showPopover() } catch {}
+  }
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null
+  return { playing: !video.paused && !video.ended, time: video.currentTime, duration }
+})()`
+
+/** Moves in the video; a live stream (no duration) stays where it is. */
+const seekScript = (time: number): string => `(() => {
+  const video = window.__zakFloating
+  if (!video || !Number.isFinite(video.duration)) return
+  video.currentTime = Math.min(Math.max(${time}, 0), video.duration)
 })()`
 
 interface Floating {
@@ -76,7 +95,7 @@ interface Floating {
  * Zak's floating player (CLAUDE.md §6.4), in place of Chromium's Picture-in-Picture, which Electron
  * gives no hold on: a small frameless window with macOS's rounded corners, always on top, that
  * borrows the tab's own view (TabManager.lend). The video fills it; nothing reloads, playback goes
- * on. Zak's buttons show on hover: ⏯, back to the tab, close (pauses). Coming back to the tab, or
+ * on. Zak's buttons show on hover: ⏯, a progress bar, back to the tab, close (pauses). Coming back to the tab, or
  * restoring its window, gives the page back.
  */
 export class MiniPlayer {
@@ -216,8 +235,18 @@ export class MiniPlayer {
     if (!floating || floating.controls.webContents !== sender || floating.wc.isDestroyed()) return null
     const video = (await floating.wc.executeJavaScriptInIsolatedWorld(PIP_WORLD_ID, [{ code: STATE_SCRIPT }]).catch(() => null)) as {
       playing: boolean
+      time: number
+      duration: number | null
     } | null
-    return { playing: video?.playing === true, title: floating.wc.getTitle() }
+    return { playing: video?.playing === true, time: video?.time ?? 0, duration: video?.duration ?? null, title: floating.wc.getTitle() }
+  }
+
+  /** From the player's progress bar: to that second of the video. */
+  async seek(sender: WebContents, time: number): Promise<void> {
+    const floating = this.current
+    if (!floating || floating.controls.webContents !== sender || floating.wc.isDestroyed()) return
+    if (typeof time !== 'number' || !Number.isFinite(time)) return
+    await floating.wc.executeJavaScriptInIsolatedWorld(PIP_WORLD_ID, [{ code: seekScript(time) }]).catch(() => null)
   }
 
   /** The player's window position, when the controls start dragging it. */

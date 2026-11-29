@@ -7,23 +7,36 @@ const api = window.zak
 /** How long the buttons stay once the pointer stops moving over the player. */
 const IDLE_MS = 2200
 
+/** 83 → « 1:23 », 3725 → « 1:02:05 ». */
+const clock = (seconds: number): string => {
+  const s = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`
+}
+
 /**
  * The buttons of Zak's floating player (`#miniplayer`, CLAUDE.md §6.4), over the video: ⏯ in the
- * middle, back to the tab and close at the top. They show while the pointer moves over it. Drag
- * anywhere else to move the player; double-click to go back to the tab.
+ * middle, back to the tab and close at the top, the progress bar at the bottom (none for a live
+ * stream). They show while the pointer moves over it. Drag anywhere else to move the player;
+ * double-click to go back to the tab.
  */
 export function MiniPlayerControls(): JSX.Element {
   const [state, setState] = useState<MiniPlayerState | null>(null)
   const [shown, setShown] = useState(false)
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
+  /** While the progress bar is held: the second under the pointer. */
+  const [scrub, setScrub] = useState<number | null>(null)
 
+  // Read more often while the buttons show, so that the progress bar moves smoothly.
   useEffect(() => {
     const read = (): void => void api.invoke('miniplayer:state').then(setState)
     read()
-    const timer = setInterval(read, 800)
+    const timer = setInterval(read, shown ? 250 : 800)
     return () => clearInterval(timer)
-  }, [])
+  }, [shown])
 
   const wake = (): void => {
     setShown(true)
@@ -41,6 +54,29 @@ export function MiniPlayerControls(): JSX.Element {
       if (position) drag.current = { x: screenX, y: screenY, left: position[0], top: position[1] }
     })
   }
+  const duration = state?.duration ?? null
+  const secondAt = (e: ReactPointerEvent<HTMLDivElement>): number => {
+    const box = e.currentTarget.getBoundingClientRect()
+    return Math.min(Math.max((e.clientX - box.left) / Math.max(box.width, 1), 0), 1) * (duration ?? 0)
+  }
+  const seek = (time: number): void => {
+    setScrub(time)
+    void api.invoke('miniplayer:seek', time)
+  }
+  const startScrub = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    seek(secondAt(e))
+  }
+  const endScrub = (): void => {
+    if (scrub === null) return
+    void api.invoke('miniplayer:state').then((next) => {
+      setState(next)
+      setScrub(null)
+    })
+  }
+  const time = scrub ?? state?.time ?? 0
+
   const moveDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
     wake()
     const start = drag.current
@@ -86,6 +122,32 @@ export function MiniPlayerControls(): JSX.Element {
           )}
         </PlayerButton>
       </div>
+      {duration !== null && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-1.5 flex items-center gap-2 font-mono text-[10px] leading-none text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
+          <span data-testid="miniplayer-time">{clock(time)}</span>
+          <div
+            role="slider"
+            tabIndex={-1}
+            aria-label={t('Position dans la vidéo')}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration)}
+            aria-valuenow={Math.round(time)}
+            aria-valuetext={`${clock(time)} / ${clock(duration)}`}
+            data-testid="miniplayer-seek"
+            onPointerDown={startScrub}
+            onPointerMove={(e) => scrub !== null && seek(secondAt(e))}
+            onPointerUp={endScrub}
+            onPointerCancel={endScrub}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="group pointer-events-auto flex h-5 min-w-0 flex-1 cursor-pointer items-center"
+          >
+            <div className="relative h-[3px] w-full rounded-full bg-white/30 transition-[height] duration-150 group-hover:h-[5px]">
+              <div className="absolute inset-y-0 left-0 rounded-full bg-white" style={{ width: `${Math.min(time / duration, 1) * 100}%` }} />
+            </div>
+          </div>
+          <span>{clock(duration)}</span>
+        </div>
+      )}
     </div>
   )
 }

@@ -143,6 +143,8 @@ export interface InvokeChannels {
   /** Zak's floating player (its controls view only): what its buttons show. */
   'miniplayer:state': { args: []; result: MiniPlayerState | null }
   'miniplayer:action': { args: [action: MiniPlayerAction]; result: void }
+  /** Its progress bar: to that second of the video. */
+  'miniplayer:seek': { args: [time: number]; result: void }
   /** Its window's position, as a drag starts. */
   'miniplayer:position': { args: []; result: [number, number] | null }
 }
@@ -244,6 +246,7 @@ export const INVOKE_CHANNELS = [
   'media:setVolume',
   'miniplayer:state',
   'miniplayer:action',
+  'miniplayer:seek',
   'miniplayer:position'
 ] as const satisfies readonly InvokeChannel[]
 

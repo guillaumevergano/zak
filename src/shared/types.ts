@@ -248,6 +248,10 @@ export type MiniPlayerAction = 'toggle' | 'back' | 'close'
 /** What Zak's floating player shows on its buttons. */
 export interface MiniPlayerState {
   playing: boolean
+  /** Where the video is, in seconds. */
+  time: number
+  /** Its length in seconds; null for a live stream (no progress bar). */
+  duration: number | null
   /** The tab's title (the « back » button's tooltip). */
   title: string
 }

@@ -245,6 +245,7 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   on('miniplayer:move', (e, { x, y }) => miniPlayer.moveTo(e.sender, x, y))
   handle('miniplayer:state', (e) => miniPlayer.state(e.sender))
   handle('miniplayer:action', (e, action) => miniPlayer.act(e.sender, action))
+  handle('miniplayer:seek', (e, time) => miniPlayer.seek(e.sender, time))
   handle('miniplayer:position', (e) => miniPlayer.position(e.sender))
 }
 
