@@ -3,8 +3,11 @@ import type { PermissionKind } from '@shared/types'
 import type { SitesStore } from '../store/sites'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 
-/** Device APIs nothing here needs: refused without asking. */
-const DENIED = new Set(['hid', 'serial', 'usb', 'midiSysex', 'display-capture'])
+/**
+ * Device APIs nothing here needs: refused without asking. Screen sharing (`display-capture`) is
+ * granted here: the picker of ScreenShare is the user's consent.
+ */
+const DENIED = new Set(['hid', 'serial', 'usb', 'midiSysex'])
 
 const PROMPT_WIDTH = 380
 const PROMPT_HEIGHT = 150
