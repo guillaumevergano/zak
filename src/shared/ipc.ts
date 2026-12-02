@@ -17,7 +17,7 @@ import type {
   ZakToolId
 } from './tools'
 import type { BrandFolder, BrandKit, BrandKitSummary, ColorFormat, SavedColor } from './colors'
-import type { RecordingsPageState } from './recordings'
+import type { RecordingsPageState, RecordingUpload } from './recordings'
 import type { MediaAction, MediaState } from './media'
 import type {
   MiniPlayerAction,
@@ -194,6 +194,9 @@ export interface InvokeChannels {
   'record:begin': { args: [extension: 'mp4' | 'webm']; result: void }
   /** Recorder controls only: the file is complete (after the last chunk); its first picture and length (s). */
   'record:finish': { args: [thumbnail: string | null, seconds: number]; result: void }
+  /** A recording's thumbnail: share it by a link (hellozak.com/v/…), copied once uploaded. */
+  'recordings:share': { args: [id: string]; result: void }
+  'recordings:copyLink': { args: [id: string]; result: void }
   /** zak://recordings in the window. */
   'recordings:open': { args: []; result: void }
   /** Recorder controls only: the recording is thrown away (the file goes). */
@@ -244,6 +247,8 @@ export interface EventChannels {
   'media:state': MediaState | null
   /** Recorder controls only: stop, pause, resume or throw away (the menu, the sidebar icon). */
   'record:command': RecorderCommand
+  /** Overlay: a recording's upload (sharing by a link) moved on. */
+  'recordings:upload': RecordingUpload
 }
 
 export type InvokeChannel = keyof InvokeChannels
@@ -322,6 +327,8 @@ export const INVOKE_CHANNELS = [
   'record:begin',
   'record:finish',
   'record:discard',
+  'recordings:share',
+  'recordings:copyLink',
   'recordings:open',
   'miniplayer:state',
   'miniplayer:action',
@@ -342,7 +349,8 @@ export const EVENT_CHANNELS = [
   'find:result',
   'downloads:state',
   'media:state',
-  'record:command'
+  'record:command',
+  'recordings:upload'
 ] as const satisfies readonly EventChannel[]
 
 /** What an eyedropper window shows: its screen's picture, and the pointer (window coordinates). */
@@ -518,6 +526,13 @@ export interface InternalApiRoutes {
   'colors/removeFolder': { body: { id: string }; result: BrandFolder[] }
   /** zak://recordings (CLAUDE.md §6.8): the screen recordings. */
   'recordings/state': { body: null; result: RecordingsPageState }
+  /** Shares by a link (or copies the link of one already shared); the page follows the upload in `state`. */
+  'recordings/share': { body: { id: string }; result: null }
+  'recordings/copyLink': { body: { id: string }; result: null }
+  /** The link, in a new tab. */
+  'recordings/openLink': { body: { id: string }; result: null }
+  /** No longer shared: the video is deleted from hellozak.com (its place is freed). */
+  'recordings/unshare': { body: { id: string }; result: null }
   'recordings/reveal': { body: { id: string }; result: null }
   'recordings/play': { body: { id: string }; result: null }
   /** Off the list (the file stays). */
@@ -622,6 +637,10 @@ export const INTERNAL_API_ROUTES = [
   'colors/updateFolder',
   'colors/removeFolder',
   'recordings/state',
+  'recordings/share',
+  'recordings/copyLink',
+  'recordings/openLink',
+  'recordings/unshare',
   'recordings/reveal',
   'recordings/play',
   'recordings/remove',

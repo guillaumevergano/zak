@@ -195,4 +195,12 @@ export const EN_MAIN: Record<string, string> = {
   'Ouvrez un site pour analyser sa charte graphique.': 'Open a website to analyze its brand identity.',
   'Impossible d’analyser cette page.': 'Can’t analyze this page.',
   // Screen recordings: library, computer sound (§6.8)
+  // Sharing a recording by a link (§6.8)
+  'Le partage n’est pas disponible.': 'Sharing isn’t available.',
+  'Tu partages déjà {count} vidéos, le maximum gratuit. Arrête d’en partager une pour partager celle-ci.': 'You already share {count} videos, the free maximum. Stop sharing one to share this one.',
+  'Cette vidéo est trop lourde pour être partagée.': 'This video is too large to share.',
+  'Trop de demandes depuis ta connexion. Réessaie demain.': 'Too many requests from your connection. Try again tomorrow.',
+  'Le partage n’a pas marché. Réessaie dans un moment.': 'Sharing didn’t work. Try again in a moment.',
+  'Impossible de joindre hellozak.com. Vérifie ta connexion.': 'Can’t reach hellozak.com. Check your connection.',
+  'Le fichier n’est plus là.': 'The file is no longer there.',
 }

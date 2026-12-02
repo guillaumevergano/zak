@@ -16,6 +16,7 @@ import { ColorTool } from './tools/ColorTool'
 import { ColorsStore } from './store/colors'
 import { colorRoutes } from './tools/colorRoutes'
 import { Recordings } from './tools/Recordings'
+import { ZakShare } from './share/ZakShare'
 import { recordingRoutes } from './tools/recordingRoutes'
 import { RecordingsStore } from './store/recordings'
 import { ExtensionsHost } from './extensions/ExtensionsHost'
@@ -257,6 +258,8 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('record:begin', (e, extension) => recordTool.open(e.sender, extension))
   handle('record:finish', (e, thumbnail, seconds) => recordTool.finish(e.sender, thumbnail, seconds))
   handle('recordings:open', (e) => recordings.openPage(windowOf(e)))
+  handle('recordings:share', (_e, id) => void recordings.share(id))
+  handle('recordings:copyLink', (_e, id) => recordings.copyLink(id))
   handle('record:discard', (e) => recordTool.discard(e.sender))
   handle('omnibox:suggest', (_e, text) => suggest(text, settings.getGeneral().searchEngine, favorites, history))
   handle('find:query', (e, tabId, text, forward, findNext) => find.query(windowOf(e), tabId, text, forward, findNext))
@@ -330,7 +333,7 @@ app.whenReady().then(async () => {
   const colorsStore = new ColorsStore(db)
   const colorTool = new ColorTool(settings, windows, colorsStore)
   windows.colorTool = colorTool
-  const recordings = new Recordings(new RecordingsStore(db))
+  const recordings = new Recordings(new RecordingsStore(db), new ZakShare(app.getPath('userData')), windows)
   recordTool.recordings = recordings
   const favorites = new FavoritesStore(db)
   const history = new HistoryStore(db)

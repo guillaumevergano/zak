@@ -1,6 +1,35 @@
 /**
- * Screen recordings (CLAUDE.md §6.8): the library on zak://recordings.
+ * Screen recordings (CLAUDE.md §6.8): the library on zak://recordings, and sharing one by a link
+ * (hellozak.com/v/…, the video kept in Zak's Cloudflare R2 bucket, its views counted).
  */
+
+/** Where a recording's sharing stands. */
+export interface RecordingShare {
+  state: 'none' | 'uploading' | 'done' | 'error'
+  /** 0–1 while uploading. */
+  progress: number
+  /** hellozak.com/v/…, once shared. */
+  link: string | null
+  /** Views of the link (one per viewer and per day), as last read. */
+  views: number
+  error: string | null
+}
+
+export const NO_SHARE: RecordingShare = { state: 'none', progress: 0, link: null, views: 0, error: null }
+
+/** The free plan: so many videos shared at once, each so long at most. */
+export interface ShareQuota {
+  used: number
+  limit: number
+  maxSeconds: number
+  maxBytes: number
+}
+
+/** An upload's progress, sent to the window's thumbnail as it goes. */
+export interface RecordingUpload {
+  id: string
+  share: RecordingShare
+}
 
 export interface RecordingInfo {
   id: string
@@ -16,11 +45,14 @@ export interface RecordingInfo {
   exists: boolean
   /** JPEG data: URL of its first picture. */
   thumbnail: string | null
+  share: RecordingShare
 }
 
 /** What zak://recordings shows. */
 export interface RecordingsPageState {
   recordings: RecordingInfo[]
+  /** The sharing quota; null when the service can't be reached. */
+  quota: ShareQuota | null
 }
 
 /** `1:05`, `1:02:09`. */

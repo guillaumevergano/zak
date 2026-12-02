@@ -1,13 +1,26 @@
 import { existsSync, statSync } from 'node:fs'
-import { shell } from 'electron'
+import { clipboard, nativeImage, shell } from 'electron'
+import { t } from '@shared/i18n'
 import { RECORDINGS_PAGE_URL } from '@shared/ipc'
-import type { RecordingInfo, RecordingsPageState } from '@shared/recordings'
+import { NO_SHARE, type RecordingInfo, type RecordingShare, type RecordingsPageState } from '@shared/recordings'
+import type { ZakShare } from '../share/ZakShare'
 import type { RecordingRow, RecordingsStore } from '../store/recordings'
-import type { BrowserWindowHandle } from '../windows/WindowManager'
+import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 
-/** The screen recordings (CLAUDE.md §6.8): the library of zak://recordings. They stay on the computer. */
+/**
+ * The screen recordings (CLAUDE.md §6.8): the library of zak://recordings, and sharing one by a
+ * link (hellozak.com/v/…, ZakShare). An upload's progress goes to every window's thumbnail as it
+ * happens; once done the link is copied.
+ */
 export class Recordings {
-  constructor(private readonly store: RecordingsStore) {}
+  /** Uploads under way or failed (shared ones are in the store). */
+  private uploads = new Map<string, RecordingShare>()
+
+  constructor(
+    private readonly store: RecordingsStore,
+    private readonly sharing: ZakShare,
+    private readonly windows: WindowManager
+  ) {}
 
   /** A recording just saved: on the list. */
   add(path: string, duration: number, thumbnail: string | null): RecordingInfo {
@@ -17,6 +30,8 @@ export class Recordings {
 
   info(row: RecordingRow): RecordingInfo {
     const exists = existsSync(row.path)
+    const share: RecordingShare =
+      this.uploads.get(row.id) ?? (row.shareLink ? { state: 'done', progress: 1, link: row.shareLink, views: row.shareViews, error: null } : NO_SHARE)
     return {
       id: row.id,
       path: row.path,
@@ -25,12 +40,80 @@ export class Recordings {
       duration: row.duration,
       size: exists ? statSync(row.path).size : 0,
       exists,
-      thumbnail: row.thumbnail
+      thumbnail: row.thumbnail,
+      share
     }
   }
 
-  page(): RecordingsPageState {
-    return { recordings: this.store.list().map((row) => this.info(row)) }
+  /** The page, with the views of the shared ones read again (and those gone from the service forgotten). */
+  async page(): Promise<RecordingsPageState> {
+    const rows = this.store.list()
+    const shared = rows.filter((row) => row.shareId)
+    let quota = null
+    if (shared.length) {
+      const remote = await this.sharing.videos()
+      if (remote) {
+        quota = remote.quota
+        const views = new Map(remote.videos.map((video) => [video.id, video.views]))
+        for (const row of shared) {
+          const count = views.get(row.shareId!)
+          if (count === undefined) this.store.setShared(row.id, null, null)
+          else if (count !== row.shareViews) this.store.setViews(row.id, count)
+        }
+      }
+    } else quota = await this.sharing.quota()
+    return { recordings: this.store.list().map((row) => this.info(row)), quota }
+  }
+
+  /** Shares a recording by a link, copied once uploaded. Already shared: the link is copied again. */
+  async share(id: string): Promise<void> {
+    const row = this.store.get(id)
+    if (!row || this.uploads.get(id)?.state === 'uploading') return
+    if (row.shareLink) {
+      clipboard.writeText(row.shareLink)
+      this.publish(id, { state: 'done', progress: 1, link: row.shareLink, views: row.shareViews, error: null })
+      return
+    }
+    this.publish(id, { state: 'uploading', progress: 0, link: null, views: 0, error: null })
+    try {
+      if (!existsSync(row.path)) throw new Error(t('Le fichier n’est plus là.'))
+      const image = row.thumbnail ? nativeImage.createFromDataURL(row.thumbnail) : null
+      const poster = image && !image.isEmpty() ? image.toJPEG(80) : null
+      let last = 0
+      const video = await this.sharing.upload(row.path, row.name.replace(/\.[a-z0-9]+$/i, ''), row.duration, poster, (progress) => {
+        // A few updates a second at most.
+        if (progress - last < 0.01 && progress < 1) return
+        last = progress
+        this.publish(id, { state: 'uploading', progress, link: null, views: 0, error: null })
+      })
+      this.store.setShared(id, video.id, video.url)
+      this.uploads.delete(id)
+      clipboard.writeText(video.url)
+      this.publish(id, { state: 'done', progress: 1, link: video.url, views: 0, error: null })
+    } catch (err) {
+      const share: RecordingShare = { state: 'error', progress: 0, link: null, views: 0, error: err instanceof Error ? err.message : String(err) }
+      this.uploads.set(id, share)
+      this.publish(id, share)
+    }
+  }
+
+  copyLink(id: string): void {
+    const link = this.store.get(id)?.shareLink
+    if (link) clipboard.writeText(link)
+  }
+
+  openLink(id: string, handle: BrowserWindowHandle): void {
+    const link = this.store.get(id)?.shareLink
+    if (link) handle.tabs.create(link)
+  }
+
+  /** No longer shared: the video is deleted from hellozak.com, the recording stays on the list. */
+  async unshare(id: string): Promise<void> {
+    const row = this.store.get(id)
+    if (!row?.shareId) return
+    await this.sharing.remove(row.shareId)
+    this.store.setShared(id, null, null)
+    this.publish(id, NO_SHARE)
   }
 
   reveal(id: string): void {
@@ -43,12 +126,19 @@ export class Recordings {
     if (row && existsSync(row.path)) await shell.openPath(row.path)
   }
 
-  /** Off the list. The file stays. */
-  remove(id: string): void {
+  /** Off the list, and no longer shared (its place is freed). The file stays. */
+  async remove(id: string): Promise<void> {
+    await this.unshare(id)
     this.store.remove(id)
+    this.uploads.delete(id)
   }
 
   openPage(handle: BrowserWindowHandle): void {
     handle.tabs.create(RECORDINGS_PAGE_URL)
+  }
+
+  private publish(id: string, share: RecordingShare): void {
+    if (share.state === 'uploading') this.uploads.set(id, share)
+    for (const handle of this.windows.all()) handle.overlay.send('recordings:upload', { id, share })
   }
 }

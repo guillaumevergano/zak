@@ -46,8 +46,14 @@ turn this protection off in Settings → Security.
   the Extensions page.
 - **Screenshots** (File → Take a screenshot…) never leave your computer: the image is copied to
   the clipboard and saved in your downloads folder.
-- **Screen recordings** never leave your computer: the video is saved in your downloads folder and
-  listed on the Recordings page.
+- **Screen recordings** stay on your computer: the video is saved in your downloads folder and
+  listed on the Recordings page. Only when you click **Share a link** is that video (and its first
+  picture, as a preview) uploaded to Zak's storage (Cloudflare R2), to be watched at
+  `hellozak.com/v/…` by anyone who has the link. To keep count of your free shared videos, Zak
+  makes a random key on your computer (no account, no e-mail); hellozak.com only keeps its
+  fingerprint. Views are counted without cookies: one per viewer, per video and per day, from a
+  daily-salted hash of the viewer's masked address and browser. **Stop sharing** (or removing the
+  video from the list) deletes it from hellozak.com.
 - **Colors** (eyedropper, brand kits) never leave your computer; a brand kit keeps the logo and
   icon fetched from the site itself.
 

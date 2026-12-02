@@ -81,7 +81,11 @@ const MIGRATIONS: string[] = [
   `CREATE TABLE recordings (
      id TEXT PRIMARY KEY, path TEXT NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL,
      duration INTEGER NOT NULL DEFAULT 0, thumbnail TEXT
-   );`
+   );`,
+  // 11 — a recording shared by a link (hellozak.com/v/<share_id>), and its views as last read.
+  `ALTER TABLE recordings ADD COLUMN share_id TEXT;
+   ALTER TABLE recordings ADD COLUMN share_link TEXT;
+   ALTER TABLE recordings ADD COLUMN share_views INTEGER NOT NULL DEFAULT 0;`
 ]
 
 export function openDatabase(dir: string): Db {

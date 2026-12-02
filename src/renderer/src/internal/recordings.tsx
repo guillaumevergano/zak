@@ -1,7 +1,7 @@
 import '../lib/lang'
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { formatDuration, type RecordingInfo, type RecordingsPageState } from '@shared/recordings'
+import { formatDuration, type RecordingInfo, type RecordingsPageState, type ShareQuota } from '@shared/recordings'
 import { callInternal } from './api'
 import '../styles.css'
 import { locale, t } from '@shared/i18n'
@@ -61,6 +61,14 @@ function RecordingsPage(): JSX.Element {
     return () => window.removeEventListener('focus', refresh)
   }, [refresh])
 
+  // An upload under way: followed until it is done.
+  const uploading = !!state?.recordings.some((rec) => rec.share.state === 'uploading')
+  useEffect(() => {
+    if (!uploading) return
+    const timer = setInterval(refresh, 700)
+    return () => clearInterval(timer)
+  }, [uploading, refresh])
+
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(null), 3000)
@@ -86,6 +94,8 @@ function RecordingsPage(): JSX.Element {
 
       <Notice notice={notice} error={error} />
 
+      {state?.quota && <QuotaLine quota={state.quota} />}
+
       {state && state.recordings.length === 0 && (
         <Empty icon="clapperboard">
           <p className="m-0 max-w-[420px] leading-[1.6]">{t('Aucune vidéo pour l’instant. Enregistre ton écran, avec ta caméra et ta voix.')}</p>
@@ -107,20 +117,111 @@ function RecordingsPage(): JSX.Element {
             </SectionHead>
             <ul className="m-0 flex list-none flex-col gap-3 p-0">
               {items.map((rec) => (
-                <RecordingRow key={rec.id} rec={rec} run={run} />
+                <RecordingRow key={rec.id} rec={rec} run={run} quota={state.quota} />
               ))}
             </ul>
           </section>
         ))}
 
       <Note icon="lock-keyhole" className="mt-4">
-        {t('Tes vidéos restent sur ton ordinateur.')}
+        {t('Tes vidéos restent sur ton ordinateur. Celles que tu partages sont aussi gardées sur hellozak.com, jusqu’à ce que tu arrêtes de les partager.')}
       </Note>
     </ToolPage>
   )
 }
 
-function RecordingRow({ rec, run }: { rec: RecordingInfo; run: Run }): JSX.Element {
+/** « 2 / 5 vidéos partagées »: the free plan, and what to do once it is full. */
+function QuotaLine({ quota }: { quota: ShareQuota }): JSX.Element {
+  const full = quota.used >= quota.limit
+  return (
+    <div data-testid="share-quota" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+      <span className="flex items-center gap-1.5">
+        <ToolIcon name="link" size={13} />
+        {t('{used} / {limit} vidéos partagées', { used: quota.used, limit: quota.limit })}
+      </span>
+      <span className="text-cream-sub">
+        {full
+          ? t('C’est le maximum gratuit : arrête d’en partager une pour en partager une autre.')
+          : t('Gratuit, {minutes} min au plus par vidéo.', { minutes: Math.round(quota.maxSeconds / 60) })}
+      </span>
+    </div>
+  )
+}
+
+/** Sharing a recording: the button, the upload as it goes, or the link with its views. */
+function ShareLine({ rec, run, quota }: { rec: RecordingInfo; run: Run; quota: ShareQuota | null }): JSX.Element | null {
+  const [confirming, setConfirming] = useState(false)
+  const share = rec.share
+  if (share.state === 'uploading') {
+    const percent = Math.round(share.progress * 100)
+    return (
+      <div className="flex w-full items-center gap-2" role="status" data-testid="recording-upload">
+        <span className="text-[11px] text-cream-sub">{t('Envoi de la vidéo…')}</span>
+        <span className="h-1 flex-1 overflow-hidden rounded-full bg-field">
+          <span className="block h-full rounded-full bg-iris transition-[width]" style={{ width: `${percent}%` }} />
+        </span>
+        <span className="w-9 text-right font-mono text-[10px] text-cream-sub">{percent} %</span>
+      </div>
+    )
+  }
+  if (share.state === 'done' && share.link) {
+    return (
+      <div className="flex w-full flex-col gap-2" data-testid="recording-link">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => run(callInternal('recordings/openLink', { id: rec.id }))}
+            title={t('Ouvrir le lien')}
+            className="min-w-0 cursor-pointer truncate rounded-[6px] bg-field px-2 py-1 font-mono text-[11px] text-iris-text hover:underline"
+          >
+            {share.link.replace(/^https?:\/\//, '')}
+          </button>
+          <IconButton icon="copy" label={t('Copier le lien')} small onClick={() => run(callInternal('recordings/copyLink', { id: rec.id }), t('Lien copié'))} />
+          <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-cream-sub" data-testid="recording-views">
+            <ToolIcon name="eye" size={13} />
+            {share.views === 1 ? t('1 vue') : t('{count} vues', { count: share.views })}
+          </span>
+        </div>
+        {confirming ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-full text-[12px]">{t('Ne plus partager cette vidéo ? Le lien cessera de marcher.')}</span>
+            <ToolButton kind="danger" onClick={() => run(callInternal('recordings/unshare', { id: rec.id }), t('Vidéo retirée de hellozak.com'))}>
+              {t('Ne plus partager')}
+            </ToolButton>
+            <ToolButton kind="ghost" onClick={() => setConfirming(false)}>
+              {t('Annuler')}
+            </ToolButton>
+          </div>
+        ) : (
+          <div>
+            <ToolButton kind="ghost" onClick={() => setConfirming(true)}>
+              {t('Ne plus partager')}
+            </ToolButton>
+          </div>
+        )}
+      </div>
+    )
+  }
+  if (!rec.exists) return null
+  const tooLong = !!quota && rec.duration > quota.maxSeconds
+  const full = !!quota && quota.used >= quota.limit
+  return (
+    <div className="flex w-full flex-col items-start gap-1.5">
+      {share.state === 'error' && (
+        <p className="m-0 text-[11px] text-pink-button dark:text-pink-soft" role="alert">
+          {share.error}
+        </p>
+      )}
+      <ToolButton kind="primary" icon="link" disabled={tooLong || full} onClick={() => run(callInternal('recordings/share', { id: rec.id }))}>
+        {share.state === 'error' ? t('Réessayer') : t('Partager un lien')}
+      </ToolButton>
+      {tooLong && <span className="text-[11px] text-cream-sub">{t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round(quota!.maxSeconds / 60) })}</span>}
+      {!tooLong && full && <span className="text-[11px] text-cream-sub">{t('Arrête de partager une autre vidéo pour partager celle-ci.')}</span>}
+    </div>
+  )
+}
+
+function RecordingRow({ rec, run, quota }: { rec: RecordingInfo; run: Run; quota: ShareQuota | null }): JSX.Element {
   const [confirming, setConfirming] = useState(false)
   const title = rec.name.replace(/\.[a-z0-9]+$/i, '')
   const format = rec.name.split('.').pop()?.toUpperCase() ?? ''
@@ -153,10 +254,16 @@ function RecordingRow({ rec, run }: { rec: RecordingInfo; run: Run }): JSX.Eleme
           {rec.exists ? `${format} · ${sizeOf(rec.size)}` : t('Fichier supprimé')}
         </p>
 
+        <ShareLine rec={rec} run={run} quota={quota} />
+
         <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-1">
           {confirming ? (
             <>
-              <span className="w-full text-[12px]">{t('Retirer cette vidéo de la liste ? Le fichier reste sur ton ordinateur.')}</span>
+              <span className="w-full text-[12px]">
+                {rec.share.link
+                  ? t('Retirer cette vidéo de la liste ? Elle ne sera plus partagée. Le fichier reste sur ton ordinateur.')
+                  : t('Retirer cette vidéo de la liste ? Le fichier reste sur ton ordinateur.')}
+              </span>
               <ToolButton onClick={() => run(callInternal('recordings/remove', { id: rec.id }))}>{t('Retirer de la liste')}</ToolButton>
               <ToolButton kind="ghost" onClick={() => setConfirming(false)}>
                 {t('Annuler')}

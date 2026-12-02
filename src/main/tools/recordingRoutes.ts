@@ -13,6 +13,22 @@ type Routes = {
 export function recordingRoutes(recordings: Recordings, windows: WindowManager, recorder: RecordTool): Routes {
   return {
     'recordings/state': () => recordings.page(),
+    'recordings/share': ({ id }) => {
+      void recordings.share(id)
+      return null
+    },
+    'recordings/copyLink': ({ id }) => {
+      recordings.copyLink(id)
+      return null
+    },
+    'recordings/openLink': ({ id }) => {
+      recordings.openLink(id, windows.focusedNormal())
+      return null
+    },
+    'recordings/unshare': async ({ id }) => {
+      await recordings.unshare(id)
+      return null
+    },
     'recordings/reveal': ({ id }) => {
       recordings.reveal(id)
       return null
@@ -21,8 +37,8 @@ export function recordingRoutes(recordings: Recordings, windows: WindowManager, 
       await recordings.play(id)
       return null
     },
-    'recordings/remove': ({ id }) => {
-      recordings.remove(id)
+    'recordings/remove': async ({ id }) => {
+      await recordings.remove(id)
       return null
     },
     'recordings/record': () => {

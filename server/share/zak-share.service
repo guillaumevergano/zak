@@ -1,0 +1,23 @@
+# Zak's video sharing service (server/share/zakshare.py), behind Caddy on 127.0.0.1:8098.
+# Installed as /etc/systemd/system/zak-share.service (server/README.md).
+[Unit]
+Description=Zak video sharing (hellozak.com/v/)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=caddy
+Group=caddy
+WorkingDirectory=/opt/zak/share
+Environment=ZAK_SHARE_CONFIG=/opt/zak/share/config.json
+ExecStart=/usr/bin/python3 -I /opt/zak/share/zakshare.py serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/zak/share/data
+
+[Install]
+WantedBy=multi-user.target

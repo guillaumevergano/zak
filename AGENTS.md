@@ -67,8 +67,11 @@ All three checks must pass before you finish.
   they are (`<span translate="no">`) and offers English for a text already in Zak's language;
   screenshots (⌘⇧2, page right-click) and screen recordings (⌘⇧E, Loom-like: camera bubble,
   mic, optional computer sound, `src/main/tools/RecordTool.ts`) stay local: clipboard / downloads
-  folder; `zak://recordings` lists the recordings (`src/main/tools/Recordings.ts`). Nothing is
-  uploaded: sharing a recording by a link is to come (a Cloudflare R2 bucket). « Couleurs »
+  folder; `zak://recordings` lists the recordings (`src/main/tools/Recordings.ts`). « Share a
+  link » uploads one, only on that click, straight to Zak's Cloudflare R2 bucket through addresses
+  signed by hellozak.com's sharing service (`src/main/share/ZakShare.ts`, `server/share/`): link
+  `hellozak.com/v/<id>`, views counted there, free plan 5 videos of 5 min at most shared at once
+  (stop sharing one to share another), no account (a random key per installation). « Couleurs »
   (`src/main/tools/ColorTool.ts`, `src/shared/colors.ts`, page `zak://colors`): an eyedropper
   anywhere on the screen (⌘⇧K; Electron has no EyeDropper API, so a picture of each screen is shown
   full screen with a magnifier) and the open site's brand kit (colors, fonts, text styles, buttons,

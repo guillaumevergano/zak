@@ -6,6 +6,7 @@ import type { ScreenshotMode } from '@shared/tools'
 import type { SettingsStore } from '../store/settings'
 import type { BrowserWindowHandle } from '../windows/WindowManager'
 import { uniquePath } from '../downloads/DownloadsManager'
+import type { RecordingShare } from '@shared/recordings'
 import { clampRegion, fullPageClip, screenshotName, type LayoutMetrics } from './screenshot'
 
 /** The thumbnail's frame; its height then follows its content (overlay:resize). */
@@ -75,7 +76,7 @@ export class ScreenshotTool {
    * The thumbnail of a file just made (a screenshot, or a screen recording: `video`) in the bottom
    * corner of the window's page, a few seconds: drag it out, or show it in the Finder.
    */
-  showFile(handle: BrowserWindowHandle, path: string, image: NativeImage, video: boolean, recording?: { id: string }): void {
+  showFile(handle: BrowserWindowHandle, path: string, image: NativeImage, video: boolean, recording?: { id: string; share: RecordingShare }): void {
     // Dragging needs an icon: a blank one when there is no picture.
     const icon = image.isEmpty() ? nativeImage.createFromBitmap(Buffer.alloc(16 * 16 * 4), { width: 16, height: 16 }) : image.resize({ width: 96 })
     this.last = { path, icon }
