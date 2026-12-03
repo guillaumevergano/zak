@@ -208,8 +208,28 @@ export type FramedOverlayRequest =
   | { kind: 'screenshot-done'; frame: Rect; preview: string; name: string; video?: boolean; recording?: { id: string; share: RecordingShare } }
   /** Screen recording (§6.8): what to record, camera and microphone, over the page. */
   | { kind: 'record-setup'; frame: Rect }
+  /** A page asks to share the screen (getDisplayMedia): what to share, over the page. `audio`: the page asks for sound too. */
+  | { kind: 'screen-share'; frame: Rect; requestId: number; origin: string; audio: boolean }
   /** « Couleurs » (§6.8): the color just picked, a brand kit being read, or why it can't be done. Doesn't take the focus. */
   | { kind: 'colors-toast'; frame: Rect; toast: ColorsToast }
+
+/** What a page can share (getDisplayMedia): a screen, a window or a tab of its window. */
+export interface ShareSource {
+  /** desktopCapturer id, or `tab:<TabId>`. */
+  id: string
+  name: string
+  kind: 'screen' | 'window' | 'tab'
+  /** data: URL ('' for tabs). */
+  thumbnail: string
+  /** App icon, or the tab's favicon. */
+  appIcon: string | null
+}
+
+export interface ShareSources {
+  /** macOS screen recording permission (screens and windows need it, tabs don't). */
+  screen: 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown'
+  sources: ShareSource[]
+}
 
 /** A row of the omnibox dropdown (CLAUDE.md §6.7). */
 export interface OmniboxSuggestion {

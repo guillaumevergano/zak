@@ -77,6 +77,7 @@ import { recordHistory } from './history/HistoryRecorder'
 import { FindController } from './find/FindController'
 import { ZoomController } from './tabs/zoom'
 import { PermissionsHandler } from './permissions/PermissionsHandler'
+import { ScreenShare } from './permissions/ScreenShare'
 import { DownloadsManager } from './downloads/DownloadsManager'
 import { MediaController } from './media/MediaController'
 import { suggest } from './omnibox/suggest'
@@ -455,6 +456,9 @@ app.whenReady().then(async () => {
   const permissions = new PermissionsHandler(sites, windows)
   const httpAuth = new HttpAuth(windows)
   handle('httpAuth:answer', (_e, requestId, credentials) => httpAuth.answer(requestId, credentials))
+  const screenShare = new ScreenShare(windows, recordTool)
+  handle('screenShare:sources', (_e, requestId) => screenShare.sources(requestId))
+  handle('screenShare:answer', (_e, requestId, choice) => screenShare.answer(requestId, choice))
   const downloads = new DownloadsManager(windows, {
     store: new DownloadsStore(db),
     defaultSession: browsingSession,
@@ -464,6 +468,7 @@ app.whenReady().then(async () => {
     allow: (url) => safeBrowsing.allow(url)
   })
   permissions.attach(browsingSession, false)
+  screenShare.attach(browsingSession)
   downloads.attach(browsingSession, true)
   const passwordStore = new PasswordStore(db, keychainCipher)
   const passwords = new PasswordManager(passwordStore, windows, () => settings.getGeneral().savePasswords && keychainIsSafe())
@@ -779,6 +784,7 @@ app.whenReady().then(async () => {
     handleInternalProtocol(ses, { ...internalApi, ...downloadRoutes(ses) })
     void enableAdBlocker(ses, guard)
     permissions.attach(ses, true)
+    screenShare.attach(ses)
     downloads.attach(ses, false)
   }
 

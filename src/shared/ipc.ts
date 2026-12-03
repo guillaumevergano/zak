@@ -60,6 +60,7 @@ import type {
   SidebarLayout,
   SidebarState,
   TabId,
+  ShareSources,
   TabsState,
   WidevineStatus
 } from './types'
@@ -167,6 +168,10 @@ export interface InvokeChannels {
   'permission:answer': { args: [requestId: number, granted: boolean | null]; result: void }
   /** The login prompt of a protected page: the user name and password, or null (cancel). */
   'httpAuth:answer': { args: [requestId: number, credentials: { username: string; password: string } | null]; result: void }
+  /** The screen share picker (Overlay `screen-share`): screens, windows and the window's tabs. */
+  'screenShare:sources': { args: [requestId: number]; result: ShareSources }
+  /** The picker's answer (null: refused). `audio`: share the sound too, when the page asked for it. */
+  'screenShare:answer': { args: [requestId: number, choice: { sourceId: string; audio: boolean } | null]; result: void }
   /** « Enregistrer le mot de passe ? » answered. */
   'passwords:answer': { args: [promptId: number, choice: SavePasswordChoice]; result: void }
   'downloads:getState': { args: []; result: DownloadInfo[] }
@@ -322,6 +327,8 @@ export const INVOKE_CHANNELS = [
   'find:close',
   'permission:answer',
   'httpAuth:answer',
+  'screenShare:sources',
+  'screenShare:answer',
   'passwords:answer',
   'downloads:getState',
   'downloads:action',
