@@ -46,7 +46,7 @@ test('a recording goes to the library of zak://recordings, and can be taken off 
   }
 })
 
-/** A stand-in for hellozak.com's sharing service (server/share/zakshare.py), uploads included. */
+/** A stand-in for hellozak.com's sharing service (zak-share), uploads included. */
 async function fakeShareService(): Promise<{ server: Server; base: string; uploads: Map<string, number>; views: Map<string, number>; devices: Set<string> }> {
   const uploads = new Map<string, number>()
   const views = new Map<string, number>()

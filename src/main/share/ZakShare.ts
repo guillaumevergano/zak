@@ -7,7 +7,7 @@ import { net } from 'electron'
 import { t } from '@shared/i18n'
 import type { ShareQuota } from '@shared/recordings'
 
-/** Zak's sharing service (server/share/zakshare.py); tests point it at a fake one. */
+/** Zak's sharing service (zak-share, in the private repo AgenceBaltazare/zak-site); tests point it at a fake one. */
 const API = (process.env['ZAK_SHARE_API'] ?? 'https://hellozak.com').replace(/\/$/, '')
 /** End-to-end tests never reach hellozak.com unless they name a server. */
 const DISABLED = !!process.env['ZAK_E2E'] && !process.env['ZAK_SHARE_API']

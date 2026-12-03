@@ -187,5 +187,5 @@ DRM-protected streaming (Netflix…): that needs Zak's signed release.
 
 Made something others would like? Mods are in the [gallery](https://hellozak.com/mods/):
 open a pull request adding your mod's folder to [`docs/customize/mods`](mods) and an entry, with
-the prompt that made it, to [`site/mods/mods.json`](../../site/mods/mods.json). Extensions: publish
+the prompt that made it, to [`mods/mods.json`](mods/mods.json). Extensions: publish
 the folder on GitHub with the `zak-extension` topic.

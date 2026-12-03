@@ -65,7 +65,7 @@ Add or update tests with your change: a unit test for logic, a Playwright test f
   You may be asked for changes; a pull request that fits the scope and passes its checks gets
   merged, one that doesn't is closed with the reason.
 - `main` only changes through reviewed pull requests. A merged change to the app ships with the
-  next release (a version tag, published by the maintainer); a merged change to the website
-  (`site/`) goes online right away.
+  next release (a version tag, published by the maintainer). The website (hellozak.com) is not in
+  this repo; the mods gallery's list is (`docs/customize/mods/mods.json`).
 
 By contributing, you agree that your work is released under the [MIT License](LICENSE).
