@@ -69,7 +69,7 @@ All three checks must pass before you finish.
   mic, optional computer sound, `src/main/tools/RecordTool.ts`) stay local: clipboard / downloads
   folder; `zak://recordings` lists the recordings (`src/main/tools/Recordings.ts`). « Share a
   link » uploads one, only on that click, straight to Zak's Cloudflare R2 bucket through addresses
-  signed by hellozak.com's sharing service (`src/main/share/ZakShare.ts`, `server/share/`): link
+  signed by hellozak.com's sharing service (`src/main/share/ZakShare.ts`; the service lives in the private repo `AgenceBaltazare/zak-site`): link
   `hellozak.com/v/<id>`, views counted there, free plan 5 videos of 5 min at most shared at once
   (stop sharing one to share another), no account (a random key per installation). « Couleurs »
   (`src/main/tools/ColorTool.ts`, `src/shared/colors.ts`, page `zak://colors`): an eyedropper

@@ -22,7 +22,7 @@ Tant que les secrets de signature manquent, `release.yml` publie quand même : m
 (« Ouvrir quand même » dans Réglages Système → Confidentialité et sécurité), pas de notarisation,
 Windows non signé (SmartScreen), pas de VMP (pas de Netflix & co.). Sur Mac, la mise à jour
 automatique ne marche pas pour ces builds. Chaque secret ajouté est pris en compte à la release suivante.
-Le site (`site/index.html`, `site/en/index.html`) explique la première ouverture : retirer ce bloc
+Le site (repo privé `AgenceBaltazare/zak-site`) explique la première ouverture : retirer ce bloc
 `.preview` à la première release signée.
 
 ## Ce qu'il te reste à faire (une seule fois)
@@ -76,7 +76,7 @@ Qualité attendue : Widevine L3, donc SD ou HD selon le service, pas de 4K (comm
 ## Publier une version (GitHub Actions)
 
 Les versions officielles sont construites, signées et publiées par `.github/workflows/release.yml`
-quand un tag de version est poussé ; le site (`site/`) et la mise à jour automatique
+quand un tag de version est poussé ; le site (hellozak.com) et la mise à jour automatique
 (`electron-updater`) lisent ensuite GitHub Releases.
 
 1. Une fois : dans le dépôt GitHub, Settings → Secrets and variables → Actions, créer :
@@ -96,7 +96,7 @@ quand un tag de version est poussé ; le site (`site/`) et la mise à jour autom
    la dernière version.
 
 `electron-builder.yml` → `publish` désigne le dépôt (`guillaumevergano/zak`) ; à changer si le
-dépôt public a un autre nom, ainsi que `REPO` dans `site/index.html`.
+dépôt public a un autre nom, ainsi que `REPO` dans `site/index.html` du repo `AgenceBaltazare/zak-site`.
 
 Chaque version publiée doit être signée VMP comme n'importe quel build, sinon la mise à jour
 casserait la lecture DRM.

@@ -1,4 +1,0 @@
-# Zak — statistiques de hellozak.com (server/README.md du dépôt zak), installé dans /etc/cron.d/zak-stats.
-# Toutes les heures : collecte (journal du site, GitHub, Discord) ; le récap Discord part une fois par jour, dès 9 h (Paris).
-SHELL=/bin/sh
-7 * * * * caddy cd /opt/zak/stats && /usr/bin/python3 -I zakstats.py collect >> cron.log 2>&1 && /usr/bin/python3 -I zakstats.py recap >> cron.log 2>&1
