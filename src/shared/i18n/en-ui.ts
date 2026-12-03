@@ -787,6 +787,12 @@ export const EN_UI: Record<string, string> = {
   'Lister les extensions sur mesure': 'List the made-to-measure extensions',
   'Charger une extension sur mesure (tu l’autorises dans Zak)': 'Load a made-to-measure extension (you allow it in Zak)',
   'Lire les erreurs d’une extension sur mesure': 'Read the errors of a made-to-measure extension',
+  'Connexion requise': 'Sign in required',
+  '{host} demande un identifiant et un mot de passe.': '{host} asks for a username and a password.',
+  'Le proxy {host} demande un identifiant et un mot de passe.': 'The proxy {host} asks for a username and a password.',
+  'Connexion non chiffrée : le mot de passe circulera en clair.': 'Unencrypted connection: the password will be sent in clear.',
+  'Se connecter': 'Sign in',
+  'Identifiant ou mot de passe incorrect.': 'Wrong username or password.',
   // Sharing a recording by a link (§6.8)
   'Une vidéo partagée dure {minutes} min au plus.': 'A shared video can be {minutes} min long at most.',
   'Tes vidéos restent sur ton ordinateur. Celles que tu partages sont aussi gardées sur hellozak.com, jusqu’à ce que tu arrêtes de les partager.': 'Your videos stay on your computer. The ones you share are also kept on hellozak.com, until you stop sharing them.',

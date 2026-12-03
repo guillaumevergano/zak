@@ -68,7 +68,9 @@ import { SessionStore } from './store/sessions'
 import { SessionRestore } from './sessions/SessionRestore'
 import { enterQuietMode } from './windows/quietMode'
 import { fetchSiteIcon } from './sidebar/siteIcon'
+import { HttpAuth } from './auth/HttpAuth'
 import { reloadPage, TabManager } from './tabs/TabManager'
+import { toUrl } from '@shared/url'
 import { SiteColorScheme } from './tabs/colorScheme'
 import { CookieTool } from './tools/CookieTool'
 import { recordHistory } from './history/HistoryRecorder'
@@ -181,6 +183,14 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
     if (url !== undefined) return tabsOf(e).create(url).id
     windows.newTab(windowOf(e))
     return tabsOf(e).getActiveId()!
+  })
+  handle('tabs:detach', (e, id, point) => windows.detachTab(windowOf(e), id, point))
+  handle('launcher:go', (e, input) => {
+    const handle = windowOf(e)
+    handle.overlay.close()
+    const text = input.trim()
+    if (text === '') windows.newTab(handle)
+    else handle.tabs.create(toUrl(text, TabManager.searchEngine()))
   })
   handle('tabs:activate', (e, id, focusPage) => tabsOf(e).activate(id, focusPage !== false))
   handle('tabs:close', (e, id) => tabsOf(e).close(id))
@@ -443,6 +453,8 @@ app.whenReady().then(async () => {
   const zoom = new ZoomController(sites, windows)
   TabManager.siteZoom = (url) => zoom.siteZoom(url)
   const permissions = new PermissionsHandler(sites, windows)
+  const httpAuth = new HttpAuth(windows)
+  handle('httpAuth:answer', (_e, requestId, credentials) => httpAuth.answer(requestId, credentials))
   const downloads = new DownloadsManager(windows, {
     store: new DownloadsStore(db),
     defaultSession: browsingSession,
@@ -499,6 +511,17 @@ app.whenReady().then(async () => {
       profiles.open(id, { execPath: process.execPath, appPath: app.isPackaged ? null : app.getAppPath(), env })
     }
   }
+  // The badge of the tab strip lists the spaces: switch to one, or manage them.
+  handle('profiles:list', () => profileState())
+  handle('profiles:open', (e, id) => {
+    windows.fromWebContents(e.sender)?.overlay.close()
+    if (profiles.get(id)) openProfile(id)
+  })
+  handle('profiles:manage', (e) => {
+    const handle = windows.fromWebContents(e.sender)
+    handle?.overlay.close()
+    ;(handle ?? windows.focusedNormal()).tabs.create(`${SETTINGS_PAGE_URL}#profiles`)
+  })
   installShortcuts(windows)
 
   const extensions = new ExtensionsHost(browsingSession, windows, settings)

@@ -90,6 +90,8 @@ export interface InvokeChannels {
   'tabs:toggleMute': { args: [id: TabId]; result: void }
   /** Moves a tab to `index` in the strip; main keeps pinned tabs before the others. */
   'tabs:move': { args: [id: TabId, index: number]; result: void }
+  /** Dragged out of the strip: the tab, alive, in a new window under the pointer (screen coordinates). */
+  'tabs:detach': { args: [id: TabId, point: { x: number; y: number }]; result: void }
   /** A tab dropped on another one: split view, the two side by side (CLAUDE.md §6.1). */
   'tabs:split': { args: [targetId: TabId, otherId: TabId]; result: void }
   /** The divider of a split view was dragged: share of the width of its left page. */
@@ -163,12 +165,20 @@ export interface InvokeChannels {
   'find:close': { args: []; result: void }
   /** Permission prompt answered (remembered for the site); null: dismissed, refused this time only. */
   'permission:answer': { args: [requestId: number, granted: boolean | null]; result: void }
+  /** The login prompt of a protected page: the user name and password, or null (cancel). */
+  'httpAuth:answer': { args: [requestId: number, credentials: { username: string; password: string } | null]; result: void }
   /** « Enregistrer le mot de passe ? » answered. */
   'passwords:answer': { args: [promptId: number, choice: SavePasswordChoice]; result: void }
   'downloads:getState': { args: []; result: DownloadInfo[] }
   'downloads:action': { args: [id: string, action: DownloadAction]; result: void }
   /** « Tout afficher » in the panel: zak://downloads in a new tab. */
   'downloads:openPage': { args: []; result: void }
+  /** The ⌘T bar: open what was typed (or picked) in a new tab; nothing typed, the new tab page. */
+  'launcher:go': { args: [input: string]; result: void }
+  /** The spaces (profiles, src/main/profiles/) for the badge's menu; open one, or manage them. */
+  'profiles:list': { args: []; result: { current: string; list: ProfileInfo[] } }
+  'profiles:open': { args: [id: string]; result: void }
+  'profiles:manage': { args: []; result: void }
   /** Toolbar zoom badge: back to 100 %. */
   'tabs:resetZoom': { args: [id: TabId]; result: void }
   /** Sidebar media controls: what plays in this window, if anything. */
@@ -270,6 +280,7 @@ export const INVOKE_CHANNELS = [
   'tabs:setPinned',
   'tabs:toggleMute',
   'tabs:move',
+  'tabs:detach',
   'tabs:split',
   'tabs:setSplitRatio',
   'tabs:scrollTo',
@@ -310,10 +321,15 @@ export const INVOKE_CHANNELS = [
   'find:query',
   'find:close',
   'permission:answer',
+  'httpAuth:answer',
   'passwords:answer',
   'downloads:getState',
   'downloads:action',
   'downloads:openPage',
+  'launcher:go',
+  'profiles:list',
+  'profiles:open',
+  'profiles:manage',
   'tabs:resetZoom',
   'media:getState',
   'media:action',

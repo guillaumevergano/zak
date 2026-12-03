@@ -87,7 +87,7 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
         {
           label: t('Nouvel onglet'),
           accelerator: 'CmdOrCtrl+T',
-          click: () => windows.newTab(windows.focusedOrFirst())
+          click: () => windows.launcher(windows.focusedOrFirst())
         },
         { label: t('Nouvelle fenêtre'), accelerator: 'CmdOrCtrl+N', click: () => windows.create() },
         {

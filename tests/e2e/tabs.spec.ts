@@ -84,7 +84,9 @@ test('pinned tabs sit on the left and show their title on hover', async () => {
   await expect(tab).toHaveCount(1)
   // Not the only tab (alone, e.g. on a retry): on Windows, closing the last tab closes the window, and quits.
   if ((await chrome.getByTestId('tab').count()) < 2) {
+    // ⌘T opens the bar; Enter with nothing typed: a new tab page.
     await clickMenu(app, 'Nouvel onglet')
+    await app.windows().find((p) => p.url().includes('#overlay'))!.getByTestId('launcher-input').press('Enter')
     await expect(chrome.getByTestId('tab')).toHaveCount(2)
   }
   const pinnedId = (): Promise<number | undefined> =>

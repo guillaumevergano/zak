@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { OmniboxSuggestion, TabInfo } from '@shared/types'
+import type { FavoriteInfo, OmniboxSuggestion, TabInfo } from '@shared/types'
 import { useBrowserStore } from '../store/useBrowserStore'
 import { exactFavorite, rectOf } from '../lib/favorites'
 import { LockIcon, SearchIcon, StarIcon } from './Icons'
@@ -180,8 +180,11 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
 }
 
 /** ★ (CLAUDE.md §6.2): add the page to the sidebar, or edit its favorite. Pink when saved. */
+/** One empty list for « no sidebar yet »: a new `[]` on each call would make the store loop. */
+const NO_FAVORITES: FavoriteInfo[] = []
+
 function FavoriteStar({ tab }: { tab: TabInfo }): JSX.Element {
-  const favorites = useBrowserStore((s) => s.sidebar?.favorites ?? [])
+  const favorites = useBrowserStore((s) => s.sidebar?.favorites ?? NO_FAVORITES)
   const saved = exactFavorite(tab.url, favorites)
   return (
     <button

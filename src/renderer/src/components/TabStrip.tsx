@@ -1,4 +1,5 @@
 import { horizontalListSortingStrategy, SortableContext, useSortable, type SortingStrategy } from '@dnd-kit/sortable'
+import { rectOf } from '../lib/favorites'
 import { CSS } from '@dnd-kit/utilities'
 import { Fragment, useEffect, useState } from 'react'
 import type { TabGroupColor, TabGroupInfo, TabInfo, TabSplitInfo } from '@shared/types'
@@ -412,16 +413,25 @@ export function TabItem({
   )
 }
 
-/** The profile of this window, when there are several (Fichier → Profils). */
+/**
+ * The profile (space) of this window, when there are several (Fichier → Profils). A click lists
+ * them, to switch to another. Centered on the line of the traffic lights and the « + ».
+ */
 export function ProfileBadge({ label }: { label: string }): JSX.Element {
   return (
-    <span
+    <button
+      type="button"
       data-testid="profile-badge"
       title={t('Profil : {name}', { name: label })}
-      className="mb-[11px] flex h-6 max-w-[160px] shrink-0 items-center rounded-full bg-frame-2 px-2.5 text-[11.5px] font-bold text-frame-text"
+      aria-haspopup="menu"
+      onClick={(e) => void api.invoke('overlay:open', { kind: 'spaces', anchor: rectOf(e.currentTarget) })}
+      className="no-drag mb-[8px] flex h-6 max-w-[160px] shrink-0 cursor-default items-center gap-1 rounded-full bg-frame-2 px-2.5 text-[11.5px] font-bold text-frame-text outline-none hover:bg-frame-3 focus-visible:ring-2 focus-visible:ring-iris"
     >
       <span className="truncate">{label}</span>
-    </span>
+      <svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true" className="shrink-0 opacity-70">
+        <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
   )
 }
 
@@ -433,7 +443,7 @@ export function PrivateBadge(): JSX.Element {
       title={t(
         'Navigation privée : ni historique, ni cookies, ni données de site gardés après la fermeture de la fenêtre. Extensions désactivées.'
       )}
-      className="mb-[11px] flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-pink/40 bg-pink/12 px-2.5 text-[11.5px] font-bold text-pink-soft"
+      className="mb-[8px] flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-pink/40 bg-pink/12 px-2.5 text-[11.5px] font-bold text-pink-soft"
     >
       <MaskIcon />
       {t('Privé')}
@@ -450,11 +460,11 @@ function MaskIcon(): JSX.Element {
 }
 
 /** What follows the pointer while a tab is dragged (DragOverlay in App). */
-export function TabGhost({ tab, merging }: { tab: TabInfo; merging: boolean }): JSX.Element {
+export function TabGhost({ tab, merging, detaching = false }: { tab: TabInfo; merging: boolean; detaching?: boolean }): JSX.Element {
   return (
     <div className="flex h-9 w-[210px] items-center gap-2 rounded-xl bg-cream pr-2 pl-3 font-semibold text-cream-ink shadow-[0_8px_24px_rgb(0_0_0/0.35)]">
       <Favicon tab={tab} />
-      <span className="min-w-0 flex-1 truncate">{merging ? t('Côte à côte') : tab.title}</span>
+      <span className="min-w-0 flex-1 truncate">{merging ? t('Côte à côte') : detaching ? t('Nouvelle fenêtre') : tab.title}</span>
       {merging && (
         <span className="text-iris-ring">
           <SplitIcon />

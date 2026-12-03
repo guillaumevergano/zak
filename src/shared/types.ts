@@ -181,6 +181,10 @@ export type ModalOverlayRequest =
   | { kind: 'favorite-editor'; anchor: Rect; favoriteId: string | null; draft: FavoriteInput }
   | { kind: 'folder-editor'; anchor: Rect; folderId: string | null; draft: FolderInput }
   | { kind: 'downloads'; anchor: Rect }
+  /** ⌘T, à la Arc: a bar in the middle of the window to type a site or a search for a new tab. */
+  | { kind: 'launcher' }
+  /** The spaces (profiles) under the badge of the tab strip. */
+  | { kind: 'spaces'; anchor: Rect }
 
 /**
  * Non-modal panels: the overlay shrinks to `frame` (window coordinates), the page around stays
@@ -190,6 +194,8 @@ export type FramedOverlayRequest =
   | { kind: 'suggestions'; frame: Rect; tabId: TabId; items: OmniboxSuggestion[]; selected: number }
   | { kind: 'find'; frame: Rect; tabId: TabId; text: string }
   | { kind: 'permission'; frame: Rect; requestId: number; origin: string; permission: PermissionKind }
+  /** A page (or a proxy) asks for a user name and a password (HTTP Basic / Digest). */
+  | { kind: 'http-auth'; frame: Rect; requestId: number; host: string; realm: string; proxy: boolean; insecure: boolean; retry: string | null }
   | { kind: 'save-password'; frame: Rect; promptId: number; origin: string; username: string; update: boolean }
   /** A selection's translation (CLAUDE.md §6.8), under it; `error`: the translation of an edited text failed. */
   | { kind: 'translation'; frame: Rect; tabId: TabId; text: string; target: string; error?: boolean }

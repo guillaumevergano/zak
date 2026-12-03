@@ -35,6 +35,7 @@ export class ExtensionWorkerBridge {
     const push = (): void => this.broadcast(EXT_TABS, this.tabState())
     this.windows.on('tab-created', push)
     this.windows.on('tab-removed', push)
+    this.windows.on('tab-moved', push)
     this.windows.on('tab-selected', (wc) => {
       if (wc.session !== this.session) return
       push()

@@ -1,12 +1,12 @@
 import { getLang, t } from '@shared/i18n'
 import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
-import { BrowserWindow, nativeTheme, type BaseWindow, type Menu, type Session, type WebContents } from 'electron'
+import { BrowserWindow, nativeTheme, screen, type BaseWindow, type Menu, type Session, type WebContents } from 'electron'
 import type { EventChannel, EventChannels } from '@shared/ipc'
 import type { OverlayRequest, TabId, TabsPosition } from '@shared/types'
 import { PRIVATE_NEW_TAB_URL } from '@shared/url'
 import type { SessionTab } from '../store/sessions'
-import { TabManager } from '../tabs/TabManager'
+import { TabManager, type Tab } from '../tabs/TabManager'
 import type { PipController } from '../pip/PipController'
 import type { SessionManager } from '../sessions/SessionManager'
 import { buildPageMenu, buildGroupMenu, buildTabMenu } from '../menu/ContextMenu'
@@ -31,10 +31,16 @@ export interface CreateWindowOptions {
   private?: boolean
   /** Tabs to open (session restore, reopened window), instead of `urls`. */
   tabs?: SessionTab[]
+  /** A live tab given away by another window (dragged out of its strip), instead of `urls`. */
+  adopt?: Tab
+  /** Where the window goes (a tab dragged out: under the pointer). */
+  bounds?: Electron.Rectangle
 }
 
 interface WindowManagerEvents {
   'window-created': [handle: BrowserWindowHandle]
+  /** A live tab moved to another window (dragged out of its strip). */
+  'tab-moved': [wc: WebContents, window: BrowserWindow]
   /** The window is about to close (its tabs are still there). */
   'window-closing': [handle: BrowserWindowHandle]
   /** Tabs of a window changed (list, URLs, titles…). */
@@ -78,8 +84,9 @@ export class WindowManager extends EventEmitter<WindowManagerEvents> {
     const browsingSession = isPrivate ? this.sessions.createPrivate() : this.sessions.getMain()
     const frameColor = isPrivate ? '#150C2B' : nativeTheme.shouldUseDarkColors ? '#1C131C' : '#2E1F2D'
     const window = new BrowserWindow({
-      width: 1280,
-      height: 820,
+      width: options.bounds?.width ?? 1280,
+      height: options.bounds?.height ?? 820,
+      ...(options.bounds ? { x: options.bounds.x, y: options.bounds.y } : {}),
       minWidth: 480,
       minHeight: 320,
       show: false,
@@ -178,7 +185,13 @@ export class WindowManager extends EventEmitter<WindowManagerEvents> {
 
     // Create tabs once the chrome UI is loaded so it receives the first state push.
     window.webContents.once('did-finish-load', () => {
-      if (options.tabs && options.tabs.length > 0) {
+      if (options.adopt) {
+        const moved = options.adopt
+        tabs.adopt(moved)
+        // Extensions learn the tab's new window before it shows (and becomes the active tab).
+        this.emit('tab-moved', moved.wc, window)
+        tabs.activate(moved.id)
+      } else if (options.tabs && options.tabs.length > 0) {
         const ids: TabId[] = []
         for (const tab of options.tabs) {
           if (tab.group) tabs.restoreGroup(tab.group)
@@ -296,6 +309,28 @@ export class WindowManager extends EventEmitter<WindowManagerEvents> {
   newTab(handle: BrowserWindowHandle): void {
     handle.tabs.create(undefined, { focusPage: false })
     this.focusOmnibox(handle)
+  }
+
+  /**
+   * A tab dragged out of the strip: a new window under the pointer (`point`, screen coordinates),
+   * the page moved there alive. Not from a private window (its session would have to follow).
+   */
+  detachTab(handle: BrowserWindowHandle, id: TabId, point: { x: number; y: number }): void {
+    if (handle.private) return
+    const tab = handle.tabs.release(id)
+    if (!tab) return
+    const [width, height] = handle.window.getSize() as [number, number]
+    const area = screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea
+    // The window's top left a little left of and above the pointer, as if the tab were held there.
+    const x = Math.min(Math.max(Math.round(point.x) - 140, area.x), area.x + Math.max(0, area.width - width))
+    const y = Math.min(Math.max(Math.round(point.y) - 18, area.y), area.y + Math.max(0, area.height - height))
+    this.create([], { adopt: tab, bounds: { x, y, width: Math.min(width, area.width), height: Math.min(height, area.height) } })
+  }
+
+  /** ⌘T: the bar in the middle of the window (Overlay, kind `launcher`); Enter opens the tab. */
+  launcher(handle: BrowserWindowHandle): void {
+    if (handle.window.isMinimized()) handle.window.restore()
+    handle.overlay.open({ kind: 'launcher' })
   }
 
   /** Focus the chrome UI and select the address field (Cmd/Ctrl+L, new tab). */

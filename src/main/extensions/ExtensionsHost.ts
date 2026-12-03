@@ -67,6 +67,8 @@ export class ExtensionsHost {
     // The library marks every tab it is told about as the active one, and asks us to show it:
     // a tab opened in the background (⌘-click) must stay there.
     let adding: Electron.WebContents | null = null
+    /** A tab moving to another window (dragged out of its strip), being re-filed by the library. */
+    let moving: Electron.WebContents | null = null
 
     this.extensions = new ElectronChromeExtensions({
       session: this.browsingSession,
@@ -80,6 +82,8 @@ export class ExtensionsHost {
         windows.fromTab(tab)?.tabs.activate(tab.id)
       },
       removeTab(tab) {
+        // The library forgetting a tab that moved to another window: not a request to close it.
+        if (tab === moving) return
         windows.fromTab(tab)?.tabs.close(tab.id)
       },
       async createWindow(details) {
@@ -110,6 +114,22 @@ export class ExtensionsHost {
     })
     windows.on('tab-removed', (wc) => {
       if (ours(wc)) this.extensions?.removeTab(wc)
+    })
+    // Dragged into a new window: the library keeps one window per tab, tell it the new one.
+    windows.on('tab-moved', (wc, window) => {
+      if (!ours(wc)) return
+      moving = wc
+      try {
+        this.extensions?.removeTab(wc)
+      } finally {
+        moving = null
+      }
+      adding = wc
+      try {
+        this.extensions?.addTab(wc, window)
+      } finally {
+        adding = null
+      }
     })
     windows.on('tab-context-menu', (wc, params, menu) => {
       if (!ours(wc)) return

@@ -6,6 +6,9 @@ import { Suggestions } from './Suggestions'
 import { FindBar } from './FindBar'
 import { PermissionPrompt } from './PermissionPrompt'
 import { SavePasswordPrompt } from './SavePasswordPrompt'
+import { HttpAuthPrompt } from './HttpAuthPrompt'
+import { Launcher } from './Launcher'
+import { SpacesMenu } from './SpacesMenu'
 import { DownloadsPanel } from './DownloadsPanel'
 import { TranslationBubble } from './TranslationBubble'
 import { ScreenshotPicker } from './ScreenshotPicker'
@@ -44,7 +47,7 @@ export function OverlayApp(): JSX.Element {
 
   useEffect(() => {
     // The permission prompt answers Esc itself (dismissed, not hidden: it would come back).
-    const own = ['permission', 'save-password', 'suggestions', 'translation', 'screenshot', 'screenshot-done', 'record-setup', 'colors-toast']
+    const own = ['permission', 'http-auth', 'save-password', 'suggestions', 'translation', 'screenshot', 'screenshot-done', 'record-setup', 'colors-toast']
     if (!request || own.includes(request.kind)) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') close()
@@ -59,6 +62,7 @@ export function OverlayApp(): JSX.Element {
   if (request.kind === 'suggestions') return <Suggestions request={request} />
   if (request.kind === 'find') return <FindBar key={serial} request={request} />
   if (request.kind === 'permission') return <PermissionPrompt key={serial} request={request} />
+  if (request.kind === 'http-auth') return <HttpAuthPrompt key={serial} request={request} />
   if (request.kind === 'save-password') return <SavePasswordPrompt key={serial} request={request} />
   if (request.kind === 'translation') return <TranslationBubble key={serial} request={request} />
   if (request.kind === 'screenshot') return <ScreenshotPicker key={serial} />
@@ -73,6 +77,10 @@ export function OverlayApp(): JSX.Element {
         <FavoriteEditor key={serial} request={request} folders={folders} onDone={close} />
       ) : request.kind === 'folder-editor' ? (
         <FolderEditor key={serial} request={request} onDone={close} />
+      ) : request.kind === 'launcher' ? (
+        <Launcher key={serial} />
+      ) : request.kind === 'spaces' ? (
+        <SpacesMenu key={serial} request={request} />
       ) : (
         <DownloadsPanel key={serial} request={request} />
       )}

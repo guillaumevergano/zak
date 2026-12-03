@@ -194,10 +194,32 @@ function mergeCandidate({ active, over, delta, activatorEvent }: DragMoveEvent):
   return y >= r.top - 6 && y <= r.top + r.height + 6 && across > 0.2 && across < 0.8 ? target.id : null
 }
 
+/** Where the pointer is during a drag: in the window, and on the screen. */
+function pointerOf({ activatorEvent, delta }: { activatorEvent: Event; delta: { x: number; y: number } }): {
+  x: number
+  y: number
+  screenX: number
+  screenY: number
+} | null {
+  if (!(activatorEvent instanceof PointerEvent)) return null
+  const { clientX, clientY, screenX, screenY } = activatorEvent
+  return { x: clientX + delta.x, y: clientY + delta.y, screenX: screenX + delta.x, screenY: screenY + delta.y }
+}
+
+/**
+ * A tab let go out of the strip makes its own window: over the page (well below its top edge, so a
+ * slip of the hand doesn't count) or out of the window altogether.
+ */
+function inDetachZone(pointer: { x: number; y: number }): boolean {
+  if (pointer.x < 0 || pointer.y < 0 || pointer.x > window.innerWidth || pointer.y > window.innerHeight) return true
+  const page = document.querySelector('.page-slot')?.getBoundingClientRect()
+  return !!page && pointer.x >= page.left && pointer.x <= page.right && pointer.y >= page.top + 48 && pointer.y <= page.bottom
+}
+
 /**
  * One drag & drop context for the chrome UI: reorder tabs, hold a tab over another to show them
  * side by side (split view), reorder favorites and folders, move favorites between folders, drop a
- * tab into the sidebar to make it a favorite.
+ * tab into the sidebar to make it a favorite, drag a tab out of the strip for a window of its own.
  */
 function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
   // A small distance keeps a plain click a click (activate, open) rather than a drag.
@@ -214,15 +236,30 @@ function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
 
   // Over the middle of another tab: the strip stops reordering and the target lights up; dropping
   // then shows both tabs side by side.
-  const onDragMove = (event: DragMoveEvent): void => setMergeTarget(mergeCandidate(event))
+  const [detaching, setDetaching] = useState(false)
+  const onDragMove = (event: DragMoveEvent): void => {
+    const merge = mergeCandidate(event)
+    setMergeTarget(merge)
+    const pointer = pointerOf(event)
+    const out = merge === null && parseDndId(event.active.id).kind === 'tab' && pointer !== null && inDetachZone(pointer)
+    if (out !== detaching) setDetaching(out)
+  }
 
-  const onDragEnd = ({ active, over }: DragEndEvent): void => {
+  const onDragEnd = (event: DragEndEvent): void => {
+    const { active, over } = event
     setDragging(null)
+    setDetaching(false)
     const merging = useBrowserStore.getState().mergeTarget
     setMergeTarget(null)
     const from = parseDndId(active.id)
     if (merging !== null && from.kind === 'tab') {
       void api.invoke('tabs:split', merging, Number(from.id))
+      return
+    }
+    // Out of the strip: the tab, alive, in a new window under the pointer.
+    const pointer = pointerOf(event)
+    if (from.kind === 'tab' && pointer && inDetachZone(pointer)) {
+      void api.invoke('tabs:detach', Number(from.id), { x: pointer.screenX, y: pointer.screenY })
       return
     }
     if (!over || active.id === over.id) return
@@ -302,12 +339,13 @@ function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
       onDragEnd={onDragEnd}
       onDragCancel={() => {
         setDragging(null)
+        setDetaching(false)
         setMergeTarget(null)
       }}
     >
       {children}
       <DragOverlay dropAnimation={null}>
-        {ghostTab && <TabGhost tab={ghostTab} merging={mergeTarget !== null} />}
+        {ghostTab && <TabGhost tab={ghostTab} merging={mergeTarget !== null} detaching={detaching} />}
         {ghostFavorite && (
           <div className="grid h-11 w-11 place-items-center rounded-[10px] bg-frame-3 shadow-[0_8px_24px_rgb(0_0_0/0.4)]">
             <TileIcon favorite={ghostFavorite} />

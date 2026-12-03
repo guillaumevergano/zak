@@ -18,7 +18,9 @@ test('a new tab keeps the focus in the omnibox while its page loads', async () =
     const focusedUrl = (): Promise<string | undefined> =>
       app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL())
     await expect.poll(focusedUrl).toContain('Focus')
+    // ⌘T opens the bar; Enter with nothing typed: a new tab page, the omnibox ready to type.
     await clickMenu(app, 'Nouvel onglet')
+    await app.windows().find((p) => p.url().includes('#overlay'))!.getByTestId('launcher-input').press('Enter')
     await expect(chrome.getByTestId('tab').last()).toHaveAttribute('title', 'Nouvel onglet')
     await new Promise((r) => setTimeout(r, 1000))
     expect(await focusedUrl()).not.toMatch(/^zak:|^data:/)

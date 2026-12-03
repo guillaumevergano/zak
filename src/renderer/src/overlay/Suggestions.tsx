@@ -33,34 +33,43 @@ export function Suggestions({ request }: { request: Extract<OverlayRequest, { ki
             i === request.selected ? 'bg-cream-2' : 'hover:bg-cream-2/60'
           }`}
         >
-          <span className="grid w-4 shrink-0 place-items-center text-cream-sub">
-            {item.kind === 'search' ? (
-              <SearchIcon />
-            ) : item.emoji ? (
-              <span className="emoji text-[14px] leading-none">{item.emoji}</span>
-            ) : item.favicon ? (
-              <img src={item.favicon} alt="" className="size-4 rounded" />
-            ) : (
-              <GlobeIcon />
-            )}
-          </span>
-          <span className="min-w-0 truncate text-[13.5px]">
-            {item.kind === 'search' ? (
-              <>
-                {item.title} <span className="text-cream-sub">{t('— Rechercher')}</span>
-              </>
-            ) : (
-              item.title
-            )}
-          </span>
-          {(item.kind === 'history' || item.kind === 'favorite') && (
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-cream-sub">
-              {item.url.replace(/^https?:\/\/(www\.)?/, '')}
-            </span>
-          )}
-          {item.kind === 'favorite' && <span className="shrink-0 text-[11px] font-semibold text-iris">{t('Favori')}</span>}
+          <SuggestionContent item={item} />
         </div>
       ))}
     </div>
+  )
+}
+
+/** What a suggestion shows: its icon, its title, its address (the omnibox list and the ⌘T bar). */
+export function SuggestionContent({ item }: { item: OmniboxSuggestion }): JSX.Element {
+  return (
+    <>
+      <span className="grid w-4 shrink-0 place-items-center text-cream-sub">
+        {item.kind === 'search' ? (
+          <SearchIcon />
+        ) : item.emoji ? (
+          <span className="emoji text-[14px] leading-none">{item.emoji}</span>
+        ) : item.favicon ? (
+          <img src={item.favicon} alt="" className="size-4 rounded" />
+        ) : (
+          <GlobeIcon />
+        )}
+      </span>
+      <span className="min-w-0 truncate text-[13.5px]">
+        {item.kind === 'search' ? (
+          <>
+            {item.title} <span className="text-cream-sub">{t('— Rechercher')}</span>
+          </>
+        ) : (
+          item.title
+        )}
+      </span>
+      {(item.kind === 'history' || item.kind === 'favorite') && (
+        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-cream-sub">
+          {item.url.replace(/^https?:\/\/(www\.)?/, '')}
+        </span>
+      )}
+      {item.kind === 'favorite' && <span className="shrink-0 text-[11px] font-semibold text-iris">{t('Favori')}</span>}
+    </>
   )
 }

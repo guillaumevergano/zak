@@ -57,7 +57,7 @@ html { -webkit-app-region: no-drag !important; }
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-interface Tab {
+export interface Tab {
   id: TabId
   view: WebContentsView
   /** Kept separately: `view.webContents` is undefined once the page has been destroyed. */
@@ -81,6 +81,8 @@ interface Tab {
   favoriteId: string | null
   /** Secret of the scroll reports of this tab's page (scrollScript.ts). */
   scrollNonce: string
+  /** Takes this manager's listeners off the page, when the tab moves to another window. */
+  unwire: (() => void)[]
 }
 
 interface ClosedTab {
@@ -258,7 +260,7 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     const wc = view.webContents
     const favoriteId = opts.favoriteId ?? null
     const pinned = favoriteId !== null || (opts.pinned ?? false)
-    const tab: Tab = { id: wc.id, view, wc, favicon: null, pinned, url, setup: Promise.resolve(), lastActive: Date.now(), asleep: null, groupId: null, favoriteId, scrollNonce: randomBytes(12).toString('hex') }
+    const tab: Tab = { id: wc.id, view, wc, favicon: null, pinned, url, setup: Promise.resolve(), lastActive: Date.now(), asleep: null, groupId: null, favoriteId, scrollNonce: randomBytes(12).toString('hex'), unwire: [] }
     this.tabs.set(tab.id, tab)
     const [start, end] = this.groupRange(pinned)
     // Never between the two tabs of a split view (a link opened from its left page goes after both).
@@ -930,6 +932,45 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
   }
 
   /**
+   * Gives a tab away, live, to another window (dragged out of the strip): the page isn't reloaded,
+   * a video goes on, a form keeps what was typed. Not a favorite's tab, nor one lent to the floating
+   * player or in full screen, nor the last tab of the strip (the window would close). Null then.
+   */
+  release(id: TabId): Tab | null {
+    const tab = this.tabs.get(id)
+    if (!tab || tab.favoriteId !== null || this.lent.has(id) || this.fullScreenTab === id || tab.wc.isDestroyed()) return null
+    if (this.order.filter((other) => this.tabs.get(other)?.favoriteId === null).length < 2) return null
+    this.unsplit(id)
+    const index = this.order.indexOf(id)
+    this.order.splice(index, 1)
+    this.tabs.delete(id)
+    this.shown.delete(id)
+    tab.unwire.forEach((off) => off())
+    tab.unwire = []
+    if (!this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view)
+    tab.groupId = null
+    tab.pinned = false
+    if (this.activeId === id) {
+      this.activeId = null
+      this.dropEmptyGroups()
+      const neighbour = this.neighbourOf(tab, index)
+      if (neighbour !== undefined) this.activate(neighbour)
+    } else this.afterStripChange()
+    this.emit('changed')
+    return tab
+  }
+
+  /** Takes in a tab given away by another window (release), at the end of the strip. Not shown yet: activate() it. */
+  adopt(tab: Tab): void {
+    tab.lastActive = Date.now()
+    this.tabs.set(tab.id, tab)
+    this.order.splice(this.groupRange(false)[1], 0, tab.id)
+    tab.view.setVisible(false)
+    this.window.contentView.addChildView(tab.view)
+    this.wireEvents(tab)
+  }
+
+  /**
    * Lends a tab's view to Zak's floating player, which puts it in its own window. Not the page in
    * HTML full screen. Null when it can't be lent.
    */
@@ -1021,7 +1062,20 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     wc.once('destroyed', stop)
   }
 
+  /** Listens to the page for this manager, keeping a way to stop (the tab may move to another window). */
   private wireEvents(tab: Tab): void {
+    const emitter = tab.wc as unknown as NodeJS.EventEmitter
+    const before = new Map(emitter.eventNames().map((name) => [name, new Set(emitter.listeners(name))]))
+    this.listen(tab)
+    tab.unwire = emitter.eventNames().flatMap((name) =>
+      emitter
+        .listeners(name)
+        .filter((fn) => !before.get(name)?.has(fn))
+        .map((fn) => () => void emitter.removeListener(name, fn as (...args: unknown[]) => void))
+    )
+  }
+
+  private listen(tab: Tab): void {
     const wc = tab.wc
     const changed = (): void => {
       this.emit('changed')

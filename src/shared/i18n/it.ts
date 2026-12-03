@@ -882,6 +882,12 @@ export const IT: Record<string, string> = {
   'Lister les extensions sur mesure': 'Elencare le estensioni su misura',
   'Charger une extension sur mesure (tu l’autorises dans Zak)': 'Caricare un’estensione su misura (la autorizzi in Zak)',
   'Lire les erreurs d’une extension sur mesure': 'Leggere gli errori di un’estensione su misura',
+  'Connexion requise': 'Accesso richiesto',
+  '{host} demande un identifiant et un mot de passe.': '{host} chiede un nome utente e una password.',
+  'Le proxy {host} demande un identifiant et un mot de passe.': 'Il proxy {host} chiede un nome utente e una password.',
+  'Connexion non chiffrée : le mot de passe circulera en clair.': 'Connessione non cifrata: la password viaggerà in chiaro.',
+  'Se connecter': 'Accedi',
+  'Identifiant ou mot de passe incorrect.': 'Nome utente o password errati.',
   // Sharing a recording by a link (§6.8)
   'Le partage n’est pas disponible.': 'La condivisione non è disponibile.',
   'Tu partages déjà {count} vidéos, le maximum gratuit. Arrête d’en partager une pour partager celle-ci.': 'Condividi già {count} video, il massimo gratuito. Smetti di condividerne uno per condividere questo.',
