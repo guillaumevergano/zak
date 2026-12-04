@@ -45,24 +45,43 @@ export class Recordings {
     }
   }
 
-  /** The page, with the views of the shared ones read again (and those gone from the service forgotten). */
+  /**
+   * The page, with the views of the shared ones read again, and those no longer shared at all
+   * forgotten (a video of the account, after signing out, is still shared: it keeps its link).
+   */
   async page(): Promise<RecordingsPageState> {
     const rows = this.store.list()
     const shared = rows.filter((row) => row.shareId)
     let quota = null
     if (shared.length) {
-      const remote = await this.sharing.videos()
+      const remote = await this.sharing.videos(shared.map((row) => row.shareId!))
       if (remote) {
         quota = remote.quota
         const views = new Map(remote.videos.map((video) => [video.id, video.views]))
+        const gone = remote.gone ? new Set(remote.gone) : null
         for (const row of shared) {
           const count = views.get(row.shareId!)
-          if (count === undefined) this.store.setShared(row.id, null, null)
-          else if (count !== row.shareViews) this.store.setViews(row.id, count)
+          if (count !== undefined) {
+            if (count !== row.shareViews) this.store.setViews(row.id, count)
+          } else if (gone ? gone.has(row.shareId!) : true) this.store.setShared(row.id, null, null)
         }
       }
     } else quota = await this.sharing.quota()
     return { recordings: this.store.list().map((row) => this.info(row)), quota }
+  }
+
+  /** Sends a sign-in code to the address. */
+  async sendCode(email: string): Promise<void> {
+    await this.sharing.sendCode(email.trim())
+  }
+
+  /** Signs in with the code received; this computer's shared videos go to the account. */
+  async signIn(email: string, code: string): Promise<void> {
+    await this.sharing.verify(email.trim(), code)
+  }
+
+  async signOut(): Promise<void> {
+    await this.sharing.signOut()
   }
 
   /** Shares a recording by a link, copied once uploaded. Already shared: the link is copied again. */

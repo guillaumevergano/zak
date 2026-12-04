@@ -41,6 +41,18 @@ export function recordingRoutes(recordings: Recordings, windows: WindowManager, 
       await recordings.remove(id)
       return null
     },
+    'recordings/sendCode': async ({ email }) => {
+      await recordings.sendCode(email)
+      return null
+    },
+    'recordings/signIn': async ({ email, code }) => {
+      await recordings.signIn(email, code)
+      return null
+    },
+    'recordings/signOut': async () => {
+      await recordings.signOut()
+      return null
+    },
     'recordings/record': () => {
       recorder.start(windows.focusedNormal())
       return null

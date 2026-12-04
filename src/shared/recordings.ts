@@ -17,13 +17,32 @@ export interface RecordingShare {
 
 export const NO_SHARE: RecordingShare = { state: 'none', progress: 0, link: null, views: 0, error: null }
 
-/** The free plan: so many videos shared at once, each so long at most. */
+/** A Zak account (optional): signed in by a code sent by e-mail, its videos found on any computer. */
+export interface ShareAccount {
+  email: string
+  plan: SharePlan
+}
+
+/** Free: a few videos shared at once, a few minutes each. Premium: no limit on either. */
+export type SharePlan = 'free' | 'premium'
+
+/** What the plan allows: `limit` and `maxSeconds` are null when there is no limit (premium). */
 export interface ShareQuota {
   used: number
-  limit: number
-  maxSeconds: number
+  limit: number | null
+  maxSeconds: number | null
   maxBytes: number
+  /** Missing from an older service: free. */
+  plan?: SharePlan
+  /** The account this installation is signed in to (missing or null: none). */
+  account?: ShareAccount | null
 }
+
+/** The video is too long for the plan. */
+export const tooLongFor = (quota: ShareQuota | null, seconds: number): boolean => quota?.maxSeconds != null && seconds > quota.maxSeconds + 1
+
+/** No room left in the plan. */
+export const quotaFull = (quota: ShareQuota | null): boolean => quota?.limit != null && quota.used >= quota.limit
 
 /** An upload's progress, sent to the window's thumbnail as it goes. */
 export interface RecordingUpload {

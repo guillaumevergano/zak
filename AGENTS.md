@@ -71,7 +71,9 @@ All three checks must pass before you finish.
   link » uploads one, only on that click, straight to Zak's Cloudflare R2 bucket through addresses
   signed by hellozak.com's sharing service (`src/main/share/ZakShare.ts`; the service lives in the private repo `AgenceBaltazare/zak-site`): link
   `hellozak.com/v/<id>`, views counted there, free plan 5 videos of 5 min at most shared at once
-  (stop sharing one to share another), no account (a random key per installation). « Couleurs »
+  (stop sharing one to share another), a random key per installation; an optional Zak account
+  (e-mail + 6-digit code, card on `zak://recordings`) moves the videos to it, and a premium account
+  (set by hand on the server for now) has no limit. « Couleurs »
   (`src/main/tools/ColorTool.ts`, `src/shared/colors.ts`, page `zak://colors`): an eyedropper
   anywhere on the screen (⌘⇧K; Electron has no EyeDropper API, so a picture of each screen is shown
   full screen with a magnifier) and the open site's brand kit (colors, fonts, text styles, buttons,

@@ -561,6 +561,11 @@ export interface InternalApiRoutes {
   /** Off the list (the file stays). */
   'recordings/remove': { body: { id: string }; result: null }
   'recordings/record': { body: null; result: null }
+  /** Zak account (optional, for sharing): a code sent to the address, then signed in with it. */
+  'recordings/sendCode': { body: { email: string }; result: null }
+  'recordings/signIn': { body: { email: string; code: string }; result: null }
+  /** Signed out: the account keeps its videos. */
+  'recordings/signOut': { body: null; result: null }
   'passwords/list': { body: null; result: SavedLogin[] }
   'passwords/reveal': { body: { id: string }; result: string | null }
   'passwords/add': { body: { url: string; username: string; password: string }; result: SavedLogin[] }
@@ -668,6 +673,9 @@ export const INTERNAL_API_ROUTES = [
   'recordings/play',
   'recordings/remove',
   'recordings/record',
+  'recordings/sendCode',
+  'recordings/signIn',
+  'recordings/signOut',
   'passwords/list',
   'passwords/reveal',
   'passwords/add',

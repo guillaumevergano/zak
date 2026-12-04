@@ -46,12 +46,28 @@ test('a recording goes to the library of zak://recordings, and can be taken off 
   }
 })
 
-/** A stand-in for hellozak.com's sharing service (zak-share), uploads included. */
-async function fakeShareService(): Promise<{ server: Server; base: string; uploads: Map<string, number>; views: Map<string, number>; devices: Set<string> }> {
+interface FakeShare {
+  server: Server
+  base: string
+  uploads: Map<string, number>
+  views: Map<string, number>
+  devices: Set<string>
+  /** The last code sent to each address. */
+  codes: Map<string, string>
+  /** Plans of the accounts, by e-mail (missing: free). */
+  plans: Map<string, 'free' | 'premium'>
+}
+
+/** A stand-in for hellozak.com's sharing service (zak-share), uploads and accounts included. */
+async function fakeShareService(): Promise<FakeShare> {
   const uploads = new Map<string, number>()
   const views = new Map<string, number>()
   const devices = new Set<string>()
-  const videos = new Map<string, { device: string; ready: boolean }>()
+  const codes = new Map<string, string>()
+  const plans = new Map<string, 'free' | 'premium'>()
+  /** Installation → the e-mail of its account. */
+  const signedIn = new Map<string, string>()
+  const videos = new Map<string, { owner: string; ready: boolean }>()
   const limit = 1
   let base = ''
   const read = (req: IncomingMessage): Promise<Buffer> =>
@@ -67,9 +83,19 @@ async function fakeShareService(): Promise<{ server: Server; base: string; uploa
       res.writeHead(status, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(data))
     }
-    const used = (): number => [...videos.values()].filter((v) => v.device === device).length
-    const quota = (): object => ({ used: used(), limit, maxSeconds: 300, maxBytes: 400e6 })
-    const url = req.url ?? ''
+    const email = signedIn.get(device)
+    const owner = email ? `account:${email}` : device
+    const premium = !!email && plans.get(email) === 'premium'
+    const used = (): number => [...videos.values()].filter((v) => v.owner === owner).length
+    const quota = (): object => ({
+      used: used(),
+      limit: premium ? null : limit,
+      maxSeconds: premium ? null : 300,
+      maxBytes: 400e6,
+      plan: premium ? 'premium' : 'free',
+      account: email ? { email, plan: plans.get(email) ?? 'free' } : null
+    })
+    const [url = '', query = ''] = (req.url ?? '').split('?')
     if (req.method === 'PUT' && url.startsWith('/upload/')) {
       uploads.set(url.slice(8), body.length)
       res.writeHead(200).end()
@@ -77,14 +103,36 @@ async function fakeShareService(): Promise<{ server: Server; base: string; uploa
     }
     if (req.method === 'GET' && url === '/api/share/quota') return json(200, quota())
     if (req.method === 'GET' && url === '/api/share/videos') {
-      return json(200, { quota: quota(), videos: [...videos].filter(([, v]) => v.device === device && v.ready).map(([id]) => ({ id, url: `${base}/v/${id}`, views: views.get(id) ?? 0 })) })
+      const known = new URLSearchParams(query).get('ids')?.split(',') ?? []
+      return json(200, {
+        quota: quota(),
+        videos: [...videos].filter(([, v]) => v.owner === owner && v.ready).map(([id]) => ({ id, url: `${base}/v/${id}`, views: views.get(id) ?? 0 })),
+        gone: known.filter((id) => !videos.get(id)?.ready)
+      })
+    }
+    if (req.method === 'POST' && url === '/api/share/account/login') {
+      const address = String((JSON.parse(body.toString()) as { email: string }).email).toLowerCase()
+      codes.set(address, String(100000 + codes.size))
+      return json(200, { sent: true })
+    }
+    if (req.method === 'POST' && url === '/api/share/account/verify') {
+      const { email: address, code } = JSON.parse(body.toString()) as { email: string; code: string }
+      if (codes.get(address.toLowerCase()) !== code) return json(403, { error: 'bad_code' })
+      devices.add(device)
+      signedIn.set(device, address.toLowerCase())
+      for (const video of videos.values()) if (video.owner === device) video.owner = `account:${address.toLowerCase()}`
+      return json(200, { quota: {} })
+    }
+    if (req.method === 'POST' && url === '/api/share/account/logout') {
+      signedIn.delete(device)
+      return json(200, { quota: {} })
     }
     if (req.method === 'POST' && url === '/api/share/videos') {
       devices.add(device)
       const { size } = JSON.parse(body.toString()) as { size: number }
-      if (used() >= limit) return json(403, { error: 'quota', quota: quota() })
+      if (!premium && used() >= limit) return json(403, { error: 'quota', quota: quota() })
       const id = `vid${String(videos.size).padStart(7, '0')}`
-      videos.set(id, { device, ready: false })
+      videos.set(id, { owner, ready: false })
       return json(200, { id, upload: `${base}/upload/${id}.mp4`, poster: `${base}/upload/${id}.jpg`, url: `${base}/v/${id}`, quota: quota(), size })
     }
     const complete = url.match(/^\/api\/share\/videos\/(\w+)\/complete$/)
@@ -103,7 +151,20 @@ async function fakeShareService(): Promise<{ server: Server; base: string; uploa
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  return { server, base, uploads, views, devices }
+  return { server, base, uploads, views, devices, codes, plans }
+}
+
+/** Records two seconds without the camera; its thumbnail shows. */
+async function recordClip(app: ElectronApplication, chrome: Page): Promise<void> {
+  await chrome.getByTestId('tool-action-record').click()
+  await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').isVisible() ?? false).toBe(true)
+  await overlayOf(app)!.getByRole('checkbox', { name: 'Caméra' }).uncheck()
+  await overlayOf(app)!.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect.poll(() => !!windowAt(app, '#recorder-controls')).toBe(true)
+  const controls = windowAt(app, '#recorder-controls')!
+  await expect(controls.getByTestId('recorder-time')).toHaveText('0:02', { timeout: 10_000 })
+  await controls.getByRole('button', { name: 'Arrêter et enregistrer' }).click()
+  await expect.poll(() => overlayOf(app)?.getByTestId('screenshot-toast').isVisible() ?? false, { timeout: 10_000 }).toBe(true)
 }
 
 test('a recording is shared by a link: uploaded, link copied, views shown, quota kept, then no longer shared', async () => {
@@ -112,17 +173,7 @@ test('a recording is shared by a link: uploaded, link copied, views shown, quota
   const downloads = mkdtempSync(join(tmpdir(), 'zak-e2e-share-downloads-'))
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ general: { downloadDir: downloads } }))
   const { app, chrome } = await launch('recordings-share', profile, { ZAK_RECORD_FAKE: '1', ZAK_SHARE_API: service.base })
-  const record = async (): Promise<void> => {
-    await chrome.getByTestId('tool-action-record').click()
-    await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').isVisible() ?? false).toBe(true)
-    await overlayOf(app)!.getByRole('checkbox', { name: 'Caméra' }).uncheck()
-    await overlayOf(app)!.getByRole('button', { name: 'Enregistrer' }).click()
-    await expect.poll(() => !!windowAt(app, '#recorder-controls')).toBe(true)
-    const controls = windowAt(app, '#recorder-controls')!
-    await expect(controls.getByTestId('recorder-time')).toHaveText('0:02', { timeout: 10_000 })
-    await controls.getByRole('button', { name: 'Arrêter et enregistrer' }).click()
-    await expect.poll(() => overlayOf(app)?.getByTestId('screenshot-toast').isVisible() ?? false, { timeout: 10_000 }).toBe(true)
-  }
+  const record = (): Promise<void> => recordClip(app, chrome)
   try {
     // From the thumbnail: « Partager un lien » uploads it (and its poster), the link is copied.
     await record()
@@ -156,6 +207,54 @@ test('a recording is shared by a link: uploaded, link copied, views shown, quota
     await expect(first.getByTestId('recording-link')).toHaveCount(0)
     await expect(library.getByTestId('share-quota')).toContainText('0 / 1 vidéos partagées')
     await expect(second.getByRole('button', { name: 'Partager un lien' })).toBeEnabled()
+  } finally {
+    await app.close()
+    service.server.close()
+  }
+})
+
+test('signed in to a premium Zak account, sharing has no limit; signed out, the links stay', async () => {
+  const service = await fakeShareService()
+  service.plans.set('me@example.com', 'premium')
+  const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-account-'))
+  const downloads = mkdtempSync(join(tmpdir(), 'zak-e2e-account-downloads-'))
+  writeFileSync(join(profile, 'config.json'), JSON.stringify({ general: { downloadDir: downloads } }))
+  const { app, chrome } = await launch('recordings-account', profile, { ZAK_RECORD_FAKE: '1', ZAK_SHARE_API: service.base })
+  try {
+    await recordClip(app, chrome)
+    await recordClip(app, chrome)
+    await overlayOf(app)!.getByRole('button', { name: 'Mes vidéos' }).click()
+    await expect.poll(() => app.windows().some((p) => p.url() === 'zak://recordings/')).toBe(true)
+    const library = app.windows().find((p) => p.url() === 'zak://recordings/')!
+    await expect(library.getByTestId('recording')).toHaveCount(2)
+
+    // Sign in: an e-mail, then the code sent to it.
+    const account = library.getByTestId('share-account')
+    await account.getByTestId('account-sign-in').click()
+    await account.getByLabel('Adresse e-mail').fill('Me@Example.com')
+    await account.getByRole('button', { name: 'Recevoir un code' }).click()
+    await expect(account).toContainText('Le code est parti à Me@Example.com')
+    await account.getByLabel('Code reçu par e-mail').fill('999999')
+    await account.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(account.getByRole('alert')).toHaveText('Ce code n’est pas le bon.')
+    await account.getByLabel('Code reçu par e-mail').fill(service.codes.get('me@example.com')!)
+    await account.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(account).toContainText('Compte Zak : me@example.com')
+    await expect(account.getByTestId('share-plan')).toHaveText('Premium')
+    await expect(library.getByTestId('share-quota')).toContainText('Premium : sans limite')
+
+    // Premium: both are shared, past the free limit of one.
+    for (const index of [0, 1]) {
+      await library.getByTestId('recording').nth(index).getByRole('button', { name: 'Partager un lien' }).click()
+      await expect(library.getByTestId('recording').nth(index).getByTestId('recording-link')).toBeVisible({ timeout: 15_000 })
+    }
+    await expect(library.getByTestId('share-quota')).toContainText('2 vidéos partagées')
+
+    // Signed out: back to the free plan; the videos stay the account's, their links are kept.
+    await account.getByRole('button', { name: 'Se déconnecter' }).click()
+    await expect(account.getByTestId('account-sign-in')).toBeVisible()
+    await expect(library.getByTestId('share-quota')).toContainText('0 / 1 vidéos partagées')
+    await expect(library.getByTestId('recording-link')).toHaveCount(2)
   } finally {
     await app.close()
     service.server.close()

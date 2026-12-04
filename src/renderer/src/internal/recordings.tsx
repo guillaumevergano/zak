@@ -1,12 +1,12 @@
 import '../lib/lang'
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { formatDuration, type RecordingInfo, type RecordingsPageState, type ShareQuota } from '@shared/recordings'
+import { formatDuration, quotaFull, tooLongFor, type RecordingInfo, type RecordingsPageState, type ShareQuota } from '@shared/recordings'
 import { callInternal } from './api'
 import '../styles.css'
 import { locale, t } from '@shared/i18n'
 import { ToolIcon } from '../tools/icons'
-import { Empty, IconButton, Note, Notice, PageHead, Pill, SectionHead, ToolButton, ToolPage } from '../tools/ui'
+import { Empty, IconButton, inputClass, Note, Notice, PageHead, Pill, SectionHead, ToolButton, ToolPage } from '../tools/ui'
 
 const isMac = navigator.platform.startsWith('Mac')
 
@@ -94,6 +94,7 @@ function RecordingsPage(): JSX.Element {
 
       <Notice notice={notice} error={error} />
 
+      {state?.quota && <AccountCard quota={state.quota} run={run} />}
       {state?.quota && <QuotaLine quota={state.quota} />}
 
       {state && state.recordings.length === 0 && (
@@ -130,9 +131,153 @@ function RecordingsPage(): JSX.Element {
   )
 }
 
-/** « 2 / 5 vidéos partagées »: the free plan, and what to do once it is full. */
+/**
+ * The Zak account (optional): signed out, an e-mail then the code sent to it; signed in, the
+ * address, the plan and « Se déconnecter ».
+ */
+function AccountCard({ quota, run }: { quota: ShareQuota; run: Run }): JSX.Element {
+  const account = quota.account ?? null
+  const [step, setStep] = useState<'closed' | 'email' | 'code'>('closed')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const attempt = (call: Promise<unknown>, next: () => void): void => {
+    setBusy(true)
+    setError(null)
+    call
+      .then(next)
+      .catch((err: unknown) => setError(String(err instanceof Error ? err.message : err).replace(/^Error: /, '')))
+      .finally(() => setBusy(false))
+  }
+  const sendCode = (): void => attempt(callInternal('recordings/sendCode', { email }), () => setStep('code'))
+  const signIn = (): void =>
+    attempt(callInternal('recordings/signIn', { email, code }), () => {
+      setStep('closed')
+      setCode('')
+      run(Promise.resolve(), t('Connecté à ton compte Zak'))
+    })
+
+  if (account) {
+    const premium = account.plan === 'premium'
+    return (
+      <div data-testid="share-account" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+        <ToolIcon name="cloud" size={14} />
+        <span className="min-w-0 truncate">{t('Compte Zak : {email}', { email: account.email })}</span>
+        <span data-testid="share-plan" className={`rounded-full px-2 py-[2px] text-[11px] font-medium ${premium ? 'bg-iris text-iris-ink' : 'bg-field text-cream-sub'}`}>
+          {premium ? t('Premium') : t('Gratuit')}
+        </span>
+        <ToolButton kind="ghost" className="ml-auto" onClick={() => run(callInternal('recordings/signOut', null), t('Déconnecté'))}>
+          {t('Se déconnecter')}
+        </ToolButton>
+      </div>
+    )
+  }
+
+  if (step === 'closed') {
+    return (
+      <div data-testid="share-account" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+        <ToolIcon name="cloud" size={14} />
+        <span className="min-w-0 flex-1 text-cream-sub">{t('Avec un compte Zak, tu retrouves tes vidéos partagées sur tous tes ordinateurs.')}</span>
+        <ToolButton onClick={() => setStep('email')} testId="account-sign-in">
+          {t('Se connecter')}
+        </ToolButton>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      data-testid="share-account"
+      className="mb-2 flex flex-col gap-2.5 rounded-[9px] border border-cream-edge px-3.5 py-3 text-[12px]"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!busy) (step === 'email' ? sendCode : signIn)()
+      }}
+    >
+      <span className="flex items-center gap-2 font-medium">
+        <ToolIcon name="cloud" size={14} />
+        {t('Se connecter à Zak')}
+      </span>
+      {step === 'email' ? (
+        <>
+          <span className="text-cream-sub">{t('Tape ton adresse e-mail : tu vas recevoir un code à 6 chiffres. Pas de mot de passe.')}</span>
+          <div className="flex flex-wrap gap-2">
+            <input
+              autoFocus
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t('ton@adresse.fr')}
+              aria-label={t('Adresse e-mail')}
+              className={`${inputClass} !w-auto flex-1`}
+            />
+            <ToolButton kind="primary" submit disabled={busy || !email.trim()}>
+              {t('Recevoir un code')}
+            </ToolButton>
+          </div>
+        </>
+      ) : (
+        <>
+          <span className="text-cream-sub">{t('Le code est parti à {email}. Il marche 15 minutes.', { email: email.trim() })}</span>
+          <div className="flex flex-wrap gap-2">
+            <input
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="123456"
+              aria-label={t('Code reçu par e-mail')}
+              className={`${inputClass} !w-[120px] font-mono tracking-[0.2em]`}
+            />
+            <ToolButton kind="primary" submit disabled={busy || code.length !== 6}>
+              {t('Se connecter')}
+            </ToolButton>
+            <ToolButton kind="ghost" disabled={busy} onClick={sendCode}>
+              {t('Renvoyer le code')}
+            </ToolButton>
+          </div>
+        </>
+      )}
+      {error && (
+        <p className="m-0 text-[11px] text-pink-button dark:text-pink-soft" role="alert">
+          {error}
+        </p>
+      )}
+      <div>
+        <ToolButton
+          kind="ghost"
+          onClick={() => {
+            setError(null)
+            if (step === 'code') setStep('email')
+            else setStep('closed')
+          }}
+        >
+          {step === 'code' ? t('Changer d’adresse') : t('Annuler')}
+        </ToolButton>
+      </div>
+    </form>
+  )
+}
+
+/** « 2 / 5 vidéos partagées »: the plan, and what to do once it is full. */
 function QuotaLine({ quota }: { quota: ShareQuota }): JSX.Element {
-  const full = quota.used >= quota.limit
+  if (quota.limit == null) {
+    return (
+      <div data-testid="share-quota" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+        <span className="flex items-center gap-1.5">
+          <ToolIcon name="link" size={13} />
+          {quota.used === 1 ? t('1 vidéo partagée') : t('{count} vidéos partagées', { count: quota.used })}
+        </span>
+        <span className="text-cream-sub">{t('Premium : sans limite de nombre ni de durée.')}</span>
+      </div>
+    )
+  }
+  const full = quotaFull(quota)
   return (
     <div data-testid="share-quota" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
       <span className="flex items-center gap-1.5">
@@ -142,7 +287,7 @@ function QuotaLine({ quota }: { quota: ShareQuota }): JSX.Element {
       <span className="text-cream-sub">
         {full
           ? t('C’est le maximum gratuit : arrête d’en partager une pour en partager une autre.')
-          : t('Gratuit, {minutes} min au plus par vidéo.', { minutes: Math.round(quota.maxSeconds / 60) })}
+          : t('Gratuit, {minutes} min au plus par vidéo.', { minutes: Math.round((quota.maxSeconds ?? 300) / 60) })}
       </span>
     </div>
   )
@@ -203,19 +348,25 @@ function ShareLine({ rec, run, quota }: { rec: RecordingInfo; run: Run; quota: S
     )
   }
   if (!rec.exists) return null
-  const tooLong = !!quota && rec.duration > quota.maxSeconds
-  const full = !!quota && quota.used >= quota.limit
+  const tooLong = tooLongFor(quota, rec.duration)
+  const full = quotaFull(quota)
   return (
     <div className="flex w-full flex-col items-start gap-1.5">
-      {share.state === 'error' && (
+      {/* The reason it can't be shared is said below: not twice. */}
+      {share.state === 'error' && !tooLong && !full && (
         <p className="m-0 text-[11px] text-pink-button dark:text-pink-soft" role="alert">
           {share.error}
         </p>
       )}
       <ToolButton kind="primary" icon="link" disabled={tooLong || full} onClick={() => run(callInternal('recordings/share', { id: rec.id }))}>
-        {share.state === 'error' ? t('Réessayer') : t('Partager un lien')}
+        {share.state === 'error' && !tooLong && !full ? t('Réessayer') : t('Partager un lien')}
       </ToolButton>
-      {tooLong && <span className="text-[11px] text-cream-sub">{t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round(quota!.maxSeconds / 60) })}</span>}
+      {tooLong && (
+        <span className="text-[11px] text-cream-sub">
+          {t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round((quota?.maxSeconds ?? 300) / 60) })}{' '}
+          {!quota?.account && t('Connecte-toi à un compte premium pour la partager.')}
+        </span>
+      )}
       {!tooLong && full && <span className="text-[11px] text-cream-sub">{t('Arrête de partager une autre vidéo pour partager celle-ci.')}</span>}
     </div>
   )

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { net } from 'electron'
 import { t } from '@shared/i18n'
 import type { ShareQuota } from '@shared/recordings'
+import { getLang } from '@shared/i18n'
 
 /** Zak's sharing service (zak-share, in the private repo AgenceBaltazare/zak-site); tests point it at a fake one. */
 const API = (process.env['ZAK_SHARE_API'] ?? 'https://hellozak.com').replace(/\/$/, '')
@@ -38,9 +39,10 @@ class ShareError extends Error {
 /**
  * Sharing a screen recording by a link (CLAUDE.md §6.8), like Loom: the video goes straight to
  * Zak's Cloudflare R2 bucket through an address the service signs, the link is
- * hellozak.com/v/<id>, its views are counted there. No account: this installation is known by a
- * random key made once, kept in the profile (`share-key`), that only lets it manage its own videos.
- * Free plan: a few videos shared at once, each a few minutes at most.
+ * hellozak.com/v/<id>, its views are counted there. This installation is known by a random key
+ * made once, kept in the profile (`share-key`), that only lets it manage its own videos. Signed in
+ * to a Zak account (an e-mail and a code sent to it, optional), its videos are the account's.
+ * Free plan: a few videos shared at once, each a few minutes at most; premium: no limit.
  */
 export class ZakShare {
   private key: string | null = null
@@ -57,13 +59,45 @@ export class ZakShare {
     }
   }
 
-  /** This installation's shared videos and their views, or null when the service can't be reached. */
-  async videos(): Promise<{ quota: ShareQuota; videos: (SharedVideo & { views: number })[] } | null> {
+  /**
+   * The shared videos (this installation's, or its account's) and their views, or null when the
+   * service can't be reached. `gone`: of the `known` ones, those no longer shared at all (missing
+   * from an older service).
+   */
+  async videos(known: string[] = []): Promise<{ quota: ShareQuota; videos: (SharedVideo & { views: number })[]; gone?: string[] } | null> {
     if (DISABLED) return null
     try {
-      return await this.call('GET', '/api/share/videos', undefined, 5000)
+      return await this.call('GET', `/api/share/videos${known.length ? `?ids=${known.map(encodeURIComponent).join(',')}` : ''}`, undefined, 5000)
     } catch {
       return null
+    }
+  }
+
+  /** Sends a sign-in code to `email`. Errors in words. */
+  async sendCode(email: string): Promise<void> {
+    if (DISABLED) throw new Error(t('Le partage n’est pas disponible.'))
+    try {
+      await this.call('POST', '/api/share/account/login', { email, lang: getLang() }, 15_000)
+    } catch (err) {
+      throw new Error(explain(err))
+    }
+  }
+
+  /** The code received: this installation is signed in, its videos go to the account. */
+  async verify(email: string, code: string): Promise<ShareQuota> {
+    try {
+      return (await this.call<{ quota: ShareQuota }>('POST', '/api/share/account/verify', { email, code })).quota
+    } catch (err) {
+      throw new Error(explain(err))
+    }
+  }
+
+  /** Signed out: the account keeps its videos. */
+  async signOut(): Promise<ShareQuota> {
+    try {
+      return (await this.call<{ quota: ShareQuota }>('POST', '/api/share/account/logout', {})).quota
+    } catch (err) {
+      throw new Error(explain(err))
     }
   }
 
@@ -139,6 +173,18 @@ function explain(err: unknown): string {
         return t('Tu partages déjà {count} vidéos, le maximum gratuit. Arrête d’en partager une pour partager celle-ci.', { count: quota?.limit ?? 5 })
       case 'too_long':
         return t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round((quota?.maxSeconds ?? 300) / 60) })
+      case 'bad_email':
+        return t('Cette adresse e-mail ne semble pas valide.')
+      case 'too_soon':
+        return t('Un code vient de partir. Attends quelques secondes avant d’en demander un autre.')
+      case 'too_many_codes':
+        return t('Trop de codes demandés. Réessaie dans une heure.')
+      case 'mail_failed':
+        return t('L’e-mail n’a pas pu partir. Réessaie dans un moment.')
+      case 'bad_code':
+        return t('Ce code n’est pas le bon.')
+      case 'code_expired':
+        return t('Ce code a expiré. Demandes-en un nouveau.')
       case 'too_large':
         return t('Cette vidéo est trop lourde pour être partagée.')
       case 'too_many_devices':
