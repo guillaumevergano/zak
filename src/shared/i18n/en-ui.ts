@@ -369,15 +369,7 @@ export const EN_UI: Record<string, string> = {
   Autorisé: 'Allowed',
   Bloqué: 'Blocked',
   Oublier: 'Forget',
-  'Extensions dans la barre latérale': 'Extensions in the sidebar',
-  "Choisis les icônes d'extensions affichées en haut de la barre latérale, et leur ordre (de gauche à droite). Clique sur une icône pour la remplacer par un emoji ou une image.":
-    'Choose which extension icons appear at the top of the sidebar, and their order (left to right). Click an icon to replace it with an emoji or an image.',
-  'Changer l’icône de {name}': 'Change the {name} icon',
-  'Aucune extension active.': 'No active extensions.',
   'Gérer les extensions': 'Manage extensions',
-  'Monter {name}': 'Move {name} up',
-  'Descendre {name}': 'Move {name} down',
-  'Afficher {name} dans la barre latérale': 'Show {name} in the sidebar',
   'Rien de nouveau à importer.': 'Nothing new to import.',
   '{favorites}, {folders}.': '{favorites}, {folders}.',
   '{n} favori importé': '{n} favorite imported',
@@ -687,7 +679,6 @@ export const EN_UI: Record<string, string> = {
   'Afficher dans la barre latérale': 'Show in the sidebar',
   'Icône': 'Icon',
   'Réglages de {name}': '{name} settings',
-  'Organiser la barre': 'Arrange the bar',
   'Une zone, la page visible ou toute la page.': 'An area, the visible page or the whole page.',
   'Aussi au clic droit sur la page. L’image est copiée et enregistrée dans tes téléchargements : tout reste sur ton ordinateur.': 'Also on a right-click on the page. The image is copied and saved in your downloads: everything stays on your computer.',
   'Ton écran, ta voix et ta caméra.': 'Your screen, your voice and your camera.',
@@ -843,4 +834,9 @@ export const EN_UI: Record<string, string> = {
   '1 vidéo partagée': '1 shared video',
   '{count} vidéos partagées': '{count} shared videos',
   'Premium : sans limite de nombre ni de durée.': 'Premium: no limit on number or length.',
+  'Dans la barre': 'In the bar',
+  'Aucune icône affichée.': 'No icons shown.',
+  'Icônes dans la barre, dans l’ordre': 'Icons in the bar, in order',
+  'Glisse une icône pour changer l’ordre. Afficher ou masquer une icône, ou la remplacer par un emoji ou une image : réglages de son extension, ci-dessous.': 'Drag an icon to change the order. To show or hide an icon, or replace it with an emoji or an image: its extension’s settings, below.',
+  'Déplacer {name}': 'Move {name}'
 }

@@ -89,6 +89,8 @@ All three checks must pass before you finish.
   the sidebar or not (`extensionBar.hidden`, tools as `zak:<tool>`; « Couleurs » has two,
   `zak:colors` and `zak:brand`), and works either way. A shown icon can be replaced, as for a
   favorite, by an emoji or an image of one's own (`extensionBar.icons`: id → emoji or data: URL).
+  Their order is set by dragging them in the preview of the bar at the head of Réglages → Extensions
+  (`BarPreview.tsx`); they also show while the sidebar is collapsed.
 - The tools' screens (their panels over the page, thumbnails, the recorder pill, the eyedropper,
   `zak://extensions`, `zak://recordings`, `zak://colors`) share `src/renderer/src/tools/`
   (`ui.tsx`: panel, buttons, segmented control, switch, tabs, page head; `icons.tsx`: Lucide icons,
