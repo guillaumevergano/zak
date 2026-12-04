@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { RecordAccess, RecordSource } from '@shared/tools'
 import { t } from '@shared/i18n'
+import type { ShareAccount } from '@shared/recordings'
 import { ToolIcon, type ToolIconName } from '../tools/icons'
+import { SignInForm } from '../tools/SignInForm'
 import { Note, PanelHead, panelClass, Segmented, Success, Switch, ToolButton } from '../tools/ui'
 
 const api = window.zak
@@ -27,10 +29,64 @@ async function listDevices(access: RecordAccess): Promise<Devices> {
 }
 
 /**
- * Screen recording's setup (CLAUDE.md §6.8), over the dimmed page: the screen or window to record,
- * the camera (a round bubble in the video) and the microphone. Esc cancels, Enter records.
+ * Screen recording's setup (CLAUDE.md §6.8), over the dimmed page. Recording needs a Zak account:
+ * signed out, the panel signs in first (an e-mail, then the code sent to it). Then the screen or
+ * window to record, the camera (a round bubble in the video) and the microphone. Esc cancels,
+ * Enter records.
  */
 export function RecordSetup(): JSX.Element {
+  /** undefined: being checked; null: signed out. */
+  const [account, setAccount] = useState<ShareAccount | null | undefined>(undefined)
+
+  useEffect(() => {
+    void api.invoke('record:account').then(setAccount, () => setAccount(null))
+  }, [])
+
+  const cancel = (): void => void api.invoke('overlay:close')
+
+  useEffect(() => {
+    if (account) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') cancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [account])
+
+  if (account) return <RecordChoices />
+  return (
+    <div className="fixed inset-0 flex items-center justify-center bg-[rgb(25_15_27/0.55)] p-4" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
+      <section role="dialog" aria-label={t('Enregistrer l’écran')} data-testid="record-setup" className={`${panelClass} max-h-full w-[410px] max-w-full`}>
+        <div className="flex min-h-0 flex-col p-5">
+          <PanelHead icon="video" title={t('Enregistrer ton écran')} onClose={cancel} />
+          {account === null && (
+            <div data-testid="record-sign-in" className="flex flex-col gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                <strong className="text-[14px] font-medium">{t('Crée ton compte Zak pour enregistrer')}</strong>
+                <span className="text-[12px] leading-[1.6] text-cream-sub">
+                  {t('C’est gratuit : tu enregistres ton écran et tu partages jusqu’à {count} vidéos par un lien, de {minutes} min chacune.', { count: 5, minutes: 5 })}
+                </span>
+              </div>
+              <SignInForm
+                className="border-t border-cream-edge pt-3.5"
+                sendCode={(email) => api.invoke('record:sendCode', email)}
+                signIn={async (email, code) => {
+                  const signedIn = await api.invoke('record:signIn', email, code)
+                  if (!signedIn) throw new Error(t('Le partage n’a pas marché. Réessaie dans un moment.'))
+                  return signedIn
+                }}
+                onDone={() => void api.invoke('record:account').then(setAccount)}
+              />
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+/** Signed in: what to record, with what. */
+function RecordChoices(): JSX.Element {
   const [sources, setSources] = useState<RecordSource[] | null>(null)
   const [access, setAccess] = useState<RecordAccess | null>(null)
   const [devices, setDevices] = useState<Devices | null>(null)

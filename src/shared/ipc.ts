@@ -17,7 +17,7 @@ import type {
   ZakToolId
 } from './tools'
 import type { BrandFolder, BrandKit, BrandKitSummary, ColorFormat, SavedColor } from './colors'
-import type { RecordingsPageState, RecordingUpload } from './recordings'
+import type { RecordingsPageState, RecordingUpload, ShareAccount } from './recordings'
 import type { MediaAction, MediaState } from './media'
 import type {
   MiniPlayerAction,
@@ -201,6 +201,12 @@ export interface InvokeChannels {
   'record:openPrivacy': { args: [kind: 'screen' | 'camera' | 'mic']; result: void }
   /** The camera and microphone chosen last (setup panel). */
   'record:settings': { args: []; result: RecordSettings }
+  /** The Zak account recording needs (CLAUDE.md §6.8), or null: the setup panel signs in first. */
+  'record:account': { args: []; result: ShareAccount | null }
+  /** Setup panel: a sign-in code sent to the address. */
+  'record:sendCode': { args: [email: string]; result: void }
+  /** Setup panel: signed in with the code received; the account. */
+  'record:signIn': { args: [email: string, code: string]; result: ShareAccount | null }
   /** « Enregistrer »: the setup panel closes, the bubble and the controls open, the countdown starts. */
   'record:start': { args: [request: RecordRequest]; result: void }
   /** Recorder controls only: what to record. */
@@ -345,6 +351,9 @@ export const INVOKE_CHANNELS = [
   'record:access',
   'record:openPrivacy',
   'record:settings',
+  'record:account',
+  'record:sendCode',
+  'record:signIn',
   'record:start',
   'record:setup',
   'record:begin',

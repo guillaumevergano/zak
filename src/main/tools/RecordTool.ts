@@ -130,7 +130,8 @@ export class RecordTool {
 
   /** « Enregistrer » in the setup panel: the choices are kept for next time, the windows open. */
   async begin(handle: BrowserWindowHandle, request: RecordRequest): Promise<void> {
-    if (this.current || !this.enabled()) return
+    // Recording needs a Zak account: the panel signs in first.
+    if (this.current || !this.enabled() || !this.recordings?.signedIn()) return
     if (handle.overlay.showing()?.kind === 'record-setup') handle.overlay.close()
     const tools = this.settings.getTools()
     this.settings.setTools({

@@ -13,6 +13,8 @@ test('a recording goes to the library of zak://recordings, and can be taken off 
   const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-recordings-'))
   const downloads = mkdtempSync(join(tmpdir(), 'zak-e2e-recordings-downloads-'))
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ general: { downloadDir: downloads } }))
+  // Signed in already (the account last known): recording opens straight on its choices.
+  writeFileSync(join(profile, 'share-account.json'), JSON.stringify({ email: 'me@example.com', plan: 'free' }))
   const { app, chrome } = await launch('recordings', profile, { ZAK_RECORD_FAKE: '1' })
   try {
     // A recording without the camera.
@@ -118,10 +120,13 @@ async function fakeShareService(): Promise<FakeShare> {
     if (req.method === 'POST' && url === '/api/share/account/verify') {
       const { email: address, code } = JSON.parse(body.toString()) as { email: string; code: string }
       if (codes.get(address.toLowerCase()) !== code) return json(403, { error: 'bad_code' })
+      const signed = address.toLowerCase()
       devices.add(device)
-      signedIn.set(device, address.toLowerCase())
-      for (const video of videos.values()) if (video.owner === device) video.owner = `account:${address.toLowerCase()}`
-      return json(200, { quota: {} })
+      signedIn.set(device, signed)
+      for (const video of videos.values()) if (video.owner === device) video.owner = `account:${signed}`
+      const plan = plans.get(signed) ?? 'free'
+      const count = [...videos.values()].filter((v) => v.owner === `account:${signed}`).length
+      return json(200, { quota: { used: count, limit: plan === 'premium' ? null : limit, maxSeconds: plan === 'premium' ? null : 300, maxBytes: 400e6, plan, account: { email: signed, plan } } })
     }
     if (req.method === 'POST' && url === '/api/share/account/logout') {
       signedIn.delete(device)
@@ -130,6 +135,7 @@ async function fakeShareService(): Promise<FakeShare> {
     if (req.method === 'POST' && url === '/api/share/videos') {
       devices.add(device)
       const { size } = JSON.parse(body.toString()) as { size: number }
+      if (!email) return json(403, { error: 'account_required', quota: quota() })
       if (!premium && used() >= limit) return json(403, { error: 'quota', quota: quota() })
       const id = `vid${String(videos.size).padStart(7, '0')}`
       videos.set(id, { owner, ready: false })
@@ -154,10 +160,22 @@ async function fakeShareService(): Promise<FakeShare> {
   return { server, base, uploads, views, devices, codes, plans }
 }
 
-/** Records two seconds without the camera; its thumbnail shows. */
-async function recordClip(app: ElectronApplication, chrome: Page): Promise<void> {
+/** Signed out, the recording's setup panel signs in first: an e-mail, then the code sent to it. */
+async function signInFromSetup(app: ElectronApplication, service: FakeShare, email: string): Promise<void> {
+  const panel = overlayOf(app)!.getByTestId('record-sign-in')
+  await expect(panel).toContainText('Crée ton compte Zak pour enregistrer')
+  await panel.getByLabel('Adresse e-mail').fill(email)
+  await panel.getByRole('button', { name: 'Recevoir un code' }).click()
+  await panel.getByLabel('Code reçu par e-mail').fill(service.codes.get(email.toLowerCase())!)
+  await panel.getByRole('button', { name: 'Se connecter' }).click()
+  await expect(overlayOf(app)!.getByTestId('record-source')).toHaveCount(1)
+}
+
+/** Records two seconds without the camera (signed in first if need be); its thumbnail shows. */
+async function recordClip(app: ElectronApplication, chrome: Page, signIn?: { service: FakeShare; email: string }): Promise<void> {
   await chrome.getByTestId('tool-action-record').click()
   await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').isVisible() ?? false).toBe(true)
+  if (signIn) await signInFromSetup(app, signIn.service, signIn.email)
   await overlayOf(app)!.getByRole('checkbox', { name: 'Caméra' }).uncheck()
   await overlayOf(app)!.getByRole('button', { name: 'Enregistrer' }).click()
   await expect.poll(() => !!windowAt(app, '#recorder-controls')).toBe(true)
@@ -175,8 +193,10 @@ test('a recording is shared by a link: uploaded, link copied, views shown, quota
   const { app, chrome } = await launch('recordings-share', profile, { ZAK_RECORD_FAKE: '1', ZAK_SHARE_API: service.base })
   const record = (): Promise<void> => recordClip(app, chrome)
   try {
+    // Recording needs a Zak account: signed out, the setup panel signs in first, then records.
+    await recordClip(app, chrome, { service, email: 'free@example.com' })
+
     // From the thumbnail: « Partager un lien » uploads it (and its poster), the link is copied.
-    await record()
     await overlayOf(app)!.getByRole('button', { name: 'Partager un lien' }).click()
     await expect.poll(() => overlayOf(app)?.getByTestId('recording-share').getAttribute('data-state'), { timeout: 15_000 }).toBe('done')
     await expect(overlayOf(app)!.getByTestId('recording-share')).toContainText('Lien copié')
@@ -213,7 +233,7 @@ test('a recording is shared by a link: uploaded, link copied, views shown, quota
   }
 })
 
-test('signed in to a premium Zak account, sharing has no limit; signed out, the links stay', async () => {
+test('signed in to a premium Zak account, sharing has no limit; signed out, recording asks to sign in again', async () => {
   const service = await fakeShareService()
   service.plans.set('me@example.com', 'premium')
   const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-account-'))
@@ -221,24 +241,30 @@ test('signed in to a premium Zak account, sharing has no limit; signed out, the 
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ general: { downloadDir: downloads } }))
   const { app, chrome } = await launch('recordings-account', profile, { ZAK_RECORD_FAKE: '1', ZAK_SHARE_API: service.base })
   try {
+    // The setup panel's sign-in: a wrong code is said, the right one signs in.
+    await chrome.getByTestId('tool-action-record').click()
+    await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').isVisible() ?? false).toBe(true)
+    const panel = overlayOf(app)!.getByTestId('record-sign-in')
+    await panel.getByLabel('Adresse e-mail').fill('Me@Example.com')
+    await panel.getByRole('button', { name: 'Recevoir un code' }).click()
+    await expect(panel).toContainText('Le code est parti à Me@Example.com')
+    await panel.getByLabel('Code reçu par e-mail').fill('999999')
+    await panel.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(panel.getByRole('alert')).toHaveText('Ce code n’est pas le bon.')
+    await panel.getByLabel('Code reçu par e-mail').fill(service.codes.get('me@example.com')!)
+    await panel.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(overlayOf(app)!.getByTestId('record-source')).toHaveCount(1)
+    await overlayOf(app)!.keyboard.press('Escape')
+    await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').count() ?? 0).toBe(0)
+
+    // Signed in: recording opens straight on its choices.
     await recordClip(app, chrome)
     await recordClip(app, chrome)
     await overlayOf(app)!.getByRole('button', { name: 'Mes vidéos' }).click()
     await expect.poll(() => app.windows().some((p) => p.url() === 'zak://recordings/')).toBe(true)
     const library = app.windows().find((p) => p.url() === 'zak://recordings/')!
     await expect(library.getByTestId('recording')).toHaveCount(2)
-
-    // Sign in: an e-mail, then the code sent to it.
     const account = library.getByTestId('share-account')
-    await account.getByTestId('account-sign-in').click()
-    await account.getByLabel('Adresse e-mail').fill('Me@Example.com')
-    await account.getByRole('button', { name: 'Recevoir un code' }).click()
-    await expect(account).toContainText('Le code est parti à Me@Example.com')
-    await account.getByLabel('Code reçu par e-mail').fill('999999')
-    await account.getByRole('button', { name: 'Se connecter' }).click()
-    await expect(account.getByRole('alert')).toHaveText('Ce code n’est pas le bon.')
-    await account.getByLabel('Code reçu par e-mail').fill(service.codes.get('me@example.com')!)
-    await account.getByRole('button', { name: 'Se connecter' }).click()
     await expect(account).toContainText('Compte Zak : me@example.com')
     await expect(account.getByTestId('share-plan')).toHaveText('Premium')
     await expect(library.getByTestId('share-quota')).toContainText('Premium : sans limite')
@@ -250,11 +276,22 @@ test('signed in to a premium Zak account, sharing has no limit; signed out, the 
     }
     await expect(library.getByTestId('share-quota')).toContainText('2 vidéos partagées')
 
-    // Signed out: back to the free plan; the videos stay the account's, their links are kept.
+    // Signed out: the videos stay the account's, their links are kept; recording asks to sign in.
     await account.getByRole('button', { name: 'Se déconnecter' }).click()
     await expect(account.getByTestId('account-sign-in')).toBeVisible()
-    await expect(library.getByTestId('share-quota')).toContainText('0 / 1 vidéos partagées')
+    await expect(library.getByTestId('share-quota')).toHaveCount(0)
     await expect(library.getByTestId('recording-link')).toHaveCount(2)
+    await chrome.getByTestId('tool-action-record').click()
+    await expect.poll(() => overlayOf(app)?.getByTestId('record-sign-in').isVisible() ?? false).toBe(true)
+    await overlayOf(app)!.keyboard.press('Escape')
+
+    // Signed in again from the library.
+    await account.getByTestId('account-sign-in').click()
+    await account.getByLabel('Adresse e-mail').fill('me@example.com')
+    await account.getByRole('button', { name: 'Recevoir un code' }).click()
+    await account.getByLabel('Code reçu par e-mail').fill(service.codes.get('me@example.com')!)
+    await account.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(account.getByTestId('share-plan')).toHaveText('Premium')
   } finally {
     await app.close()
     service.server.close()

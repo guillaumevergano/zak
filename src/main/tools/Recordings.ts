@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { clipboard, nativeImage, shell } from 'electron'
 import { t } from '@shared/i18n'
 import { RECORDINGS_PAGE_URL } from '@shared/ipc'
-import { NO_SHARE, type RecordingInfo, type RecordingShare, type RecordingsPageState } from '@shared/recordings'
+import { NO_SHARE, type RecordingInfo, type RecordingShare, type RecordingsPageState, type ShareAccount } from '@shared/recordings'
 import type { ZakShare } from '../share/ZakShare'
 import type { RecordingRow, RecordingsStore } from '../store/recordings'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
@@ -70,14 +70,24 @@ export class Recordings {
     return { recordings: this.store.list().map((row) => this.info(row)), quota }
   }
 
+  /** The Zak account this installation is signed in to (needed to record and share), or null. */
+  account(): Promise<ShareAccount | null> {
+    return this.sharing.account()
+  }
+
+  /** Signed in, as far as this computer knows (no network). */
+  signedIn(): boolean {
+    return this.sharing.knownAccount() !== null
+  }
+
   /** Sends a sign-in code to the address. */
   async sendCode(email: string): Promise<void> {
     await this.sharing.sendCode(email.trim())
   }
 
   /** Signs in with the code received; this computer's shared videos go to the account. */
-  async signIn(email: string, code: string): Promise<void> {
-    await this.sharing.verify(email.trim(), code)
+  async signIn(email: string, code: string): Promise<ShareAccount | null> {
+    return (await this.sharing.verify(email.trim(), code)).account ?? null
   }
 
   async signOut(): Promise<void> {

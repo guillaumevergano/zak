@@ -6,7 +6,8 @@ import { callInternal } from './api'
 import '../styles.css'
 import { locale, t } from '@shared/i18n'
 import { ToolIcon } from '../tools/icons'
-import { Empty, IconButton, inputClass, Note, Notice, PageHead, Pill, SectionHead, ToolButton, ToolPage } from '../tools/ui'
+import { SignInForm } from '../tools/SignInForm'
+import { Empty, IconButton, Note, Notice, PageHead, Pill, SectionHead, ToolButton, ToolPage } from '../tools/ui'
 
 const isMac = navigator.platform.startsWith('Mac')
 
@@ -95,7 +96,7 @@ function RecordingsPage(): JSX.Element {
       <Notice notice={notice} error={error} />
 
       {state?.quota && <AccountCard quota={state.quota} run={run} />}
-      {state?.quota && <QuotaLine quota={state.quota} />}
+      {state?.quota?.account && <QuotaLine quota={state.quota} />}
 
       {state && state.recordings.length === 0 && (
         <Empty icon="clapperboard">
@@ -132,32 +133,12 @@ function RecordingsPage(): JSX.Element {
 }
 
 /**
- * The Zak account (optional): signed out, an e-mail then the code sent to it; signed in, the
- * address, the plan and « Se déconnecter ».
+ * The Zak account, needed to record and share: signed out, an e-mail then the code sent to it;
+ * signed in, the address, the plan and « Se déconnecter ».
  */
 function AccountCard({ quota, run }: { quota: ShareQuota; run: Run }): JSX.Element {
   const account = quota.account ?? null
-  const [step, setStep] = useState<'closed' | 'email' | 'code'>('closed')
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const attempt = (call: Promise<unknown>, next: () => void): void => {
-    setBusy(true)
-    setError(null)
-    call
-      .then(next)
-      .catch((err: unknown) => setError(String(err instanceof Error ? err.message : err).replace(/^Error: /, '')))
-      .finally(() => setBusy(false))
-  }
-  const sendCode = (): void => attempt(callInternal('recordings/sendCode', { email }), () => setStep('code'))
-  const signIn = (): void =>
-    attempt(callInternal('recordings/signIn', { email, code }), () => {
-      setStep('closed')
-      setCode('')
-      run(Promise.resolve(), t('Connecté à ton compte Zak'))
-    })
+  const [open, setOpen] = useState(false)
 
   if (account) {
     const premium = account.plan === 'premium'
@@ -175,12 +156,12 @@ function AccountCard({ quota, run }: { quota: ShareQuota; run: Run }): JSX.Eleme
     )
   }
 
-  if (step === 'closed') {
+  if (!open) {
     return (
       <div data-testid="share-account" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
         <ToolIcon name="cloud" size={14} />
-        <span className="min-w-0 flex-1 text-cream-sub">{t('Avec un compte Zak, tu retrouves tes vidéos partagées sur tous tes ordinateurs.')}</span>
-        <ToolButton onClick={() => setStep('email')} testId="account-sign-in">
+        <span className="min-w-0 flex-1 text-cream-sub">{t('Connecte-toi à ton compte Zak pour enregistrer ton écran et partager tes vidéos.')}</span>
+        <ToolButton onClick={() => setOpen(true)} testId="account-sign-in">
           {t('Se connecter')}
         </ToolButton>
       </div>
@@ -188,79 +169,21 @@ function AccountCard({ quota, run }: { quota: ShareQuota; run: Run }): JSX.Eleme
   }
 
   return (
-    <form
-      data-testid="share-account"
-      className="mb-2 flex flex-col gap-2.5 rounded-[9px] border border-cream-edge px-3.5 py-3 text-[12px]"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!busy) (step === 'email' ? sendCode : signIn)()
-      }}
-    >
+    <div data-testid="share-account" className="mb-2 flex flex-col gap-2.5 rounded-[9px] border border-cream-edge px-3.5 py-3 text-[12px]">
       <span className="flex items-center gap-2 font-medium">
         <ToolIcon name="cloud" size={14} />
         {t('Se connecter à Zak')}
       </span>
-      {step === 'email' ? (
-        <>
-          <span className="text-cream-sub">{t('Tape ton adresse e-mail : tu vas recevoir un code à 6 chiffres. Pas de mot de passe.')}</span>
-          <div className="flex flex-wrap gap-2">
-            <input
-              autoFocus
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('ton@adresse.fr')}
-              aria-label={t('Adresse e-mail')}
-              className={`${inputClass} !w-auto flex-1`}
-            />
-            <ToolButton kind="primary" submit disabled={busy || !email.trim()}>
-              {t('Recevoir un code')}
-            </ToolButton>
-          </div>
-        </>
-      ) : (
-        <>
-          <span className="text-cream-sub">{t('Le code est parti à {email}. Il marche 15 minutes.', { email: email.trim() })}</span>
-          <div className="flex flex-wrap gap-2">
-            <input
-              autoFocus
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="123456"
-              aria-label={t('Code reçu par e-mail')}
-              className={`${inputClass} !w-[120px] font-mono tracking-[0.2em]`}
-            />
-            <ToolButton kind="primary" submit disabled={busy || code.length !== 6}>
-              {t('Se connecter')}
-            </ToolButton>
-            <ToolButton kind="ghost" disabled={busy} onClick={sendCode}>
-              {t('Renvoyer le code')}
-            </ToolButton>
-          </div>
-        </>
-      )}
-      {error && (
-        <p className="m-0 text-[11px] text-pink-button dark:text-pink-soft" role="alert">
-          {error}
-        </p>
-      )}
-      <div>
-        <ToolButton
-          kind="ghost"
-          onClick={() => {
-            setError(null)
-            if (step === 'code') setStep('email')
-            else setStep('closed')
-          }}
-        >
-          {step === 'code' ? t('Changer d’adresse') : t('Annuler')}
-        </ToolButton>
-      </div>
-    </form>
+      <SignInForm
+        sendCode={(email) => callInternal('recordings/sendCode', { email })}
+        signIn={(email, code) => callInternal('recordings/signIn', { email, code })}
+        onDone={() => {
+          setOpen(false)
+          run(Promise.resolve(), t('Connecté à ton compte Zak'))
+        }}
+        onCancel={() => setOpen(false)}
+      />
+    </div>
   )
 }
 
@@ -348,23 +271,25 @@ function ShareLine({ rec, run, quota }: { rec: RecordingInfo; run: Run; quota: S
     )
   }
   if (!rec.exists) return null
-  const tooLong = tooLongFor(quota, rec.duration)
-  const full = quotaFull(quota)
+  // Sharing needs a Zak account (the card above signs in).
+  const signedOut = !!quota && !quota.account
+  const tooLong = !signedOut && tooLongFor(quota, rec.duration)
+  const full = !signedOut && quotaFull(quota)
   return (
     <div className="flex w-full flex-col items-start gap-1.5">
       {/* The reason it can't be shared is said below: not twice. */}
-      {share.state === 'error' && !tooLong && !full && (
+      {share.state === 'error' && !tooLong && !full && !signedOut && (
         <p className="m-0 text-[11px] text-pink-button dark:text-pink-soft" role="alert">
           {share.error}
         </p>
       )}
-      <ToolButton kind="primary" icon="link" disabled={tooLong || full} onClick={() => run(callInternal('recordings/share', { id: rec.id }))}>
-        {share.state === 'error' && !tooLong && !full ? t('Réessayer') : t('Partager un lien')}
+      <ToolButton kind="primary" icon="link" disabled={tooLong || full || signedOut} onClick={() => run(callInternal('recordings/share', { id: rec.id }))}>
+        {share.state === 'error' && !tooLong && !full && !signedOut ? t('Réessayer') : t('Partager un lien')}
       </ToolButton>
+      {signedOut && <span className="text-[11px] text-cream-sub">{t('Connecte-toi à ton compte Zak pour partager une vidéo.')}</span>}
       {tooLong && (
         <span className="text-[11px] text-cream-sub">
-          {t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round((quota?.maxSeconds ?? 300) / 60) })}{' '}
-          {!quota?.account && t('Connecte-toi à un compte premium pour la partager.')}
+          {t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round((quota?.maxSeconds ?? 300) / 60) })}
         </span>
       )}
       {!tooLong && full && <span className="text-[11px] text-cream-sub">{t('Arrête de partager une autre vidéo pour partager celle-ci.')}</span>}

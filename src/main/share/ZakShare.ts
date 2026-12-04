@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
-import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { join } from 'node:path'
 import { net } from 'electron'
 import { t } from '@shared/i18n'
-import type { ShareQuota } from '@shared/recordings'
+import type { ShareAccount, ShareQuota } from '@shared/recordings'
 import { getLang } from '@shared/i18n'
 
 /** Zak's sharing service (zak-share, in the private repo AgenceBaltazare/zak-site); tests point it at a fake one. */
@@ -40,9 +40,11 @@ class ShareError extends Error {
  * Sharing a screen recording by a link (CLAUDE.md §6.8), like Loom: the video goes straight to
  * Zak's Cloudflare R2 bucket through an address the service signs, the link is
  * hellozak.com/v/<id>, its views are counted there. This installation is known by a random key
- * made once, kept in the profile (`share-key`), that only lets it manage its own videos. Signed in
- * to a Zak account (an e-mail and a code sent to it, optional), its videos are the account's.
- * Free plan: a few videos shared at once, each a few minutes at most; premium: no limit.
+ * made once, kept in the profile (`share-key`), that only lets it manage its own videos. Recording
+ * and sharing need a Zak account (an e-mail and a code sent to it); the installation's videos are
+ * the account's. Free plan: a few videos shared at once, each a few minutes at most; premium: no
+ * limit. The account last known is kept in the profile (`share-account.json`), so that recording
+ * works offline and the setup panel opens at once.
  */
 export class ZakShare {
   private key: string | null = null
@@ -53,10 +55,40 @@ export class ZakShare {
   async quota(): Promise<ShareQuota | null> {
     if (DISABLED) return null
     try {
-      return await this.call<ShareQuota>('GET', '/api/share/quota', undefined, 5000)
+      return this.remember(await this.call<ShareQuota>('GET', '/api/share/quota', undefined, 5000))
     } catch {
       return null
     }
+  }
+
+  /** The account this installation is signed in to: the one known, else asked to the service. */
+  async account(): Promise<ShareAccount | null> {
+    const known = this.knownAccount()
+    if (known) return known
+    return (await this.quota())?.account ?? null
+  }
+
+  /** The account last known, without asking the service. */
+  knownAccount(): ShareAccount | null {
+    try {
+      const data = JSON.parse(readFileSync(this.accountFile(), 'utf8')) as Partial<ShareAccount>
+      return typeof data.email === 'string' ? { email: data.email, plan: data.plan === 'premium' ? 'premium' : 'free' } : null
+    } catch {
+      return null
+    }
+  }
+
+  /** What the service says of the account is kept (signed out: forgotten). */
+  private remember<T extends ShareQuota>(quota: T): T {
+    // An older service says nothing of accounts: nothing to learn.
+    if (quota.account === undefined) return quota
+    if (quota.account) writeFileSync(this.accountFile(), JSON.stringify(quota.account), { mode: 0o600 })
+    else rmSync(this.accountFile(), { force: true })
+    return quota
+  }
+
+  private accountFile(): string {
+    return join(this.profileDir, 'share-account.json')
   }
 
   /**
@@ -67,7 +99,14 @@ export class ZakShare {
   async videos(known: string[] = []): Promise<{ quota: ShareQuota; videos: (SharedVideo & { views: number })[]; gone?: string[] } | null> {
     if (DISABLED) return null
     try {
-      return await this.call('GET', `/api/share/videos${known.length ? `?ids=${known.map(encodeURIComponent).join(',')}` : ''}`, undefined, 5000)
+      const data = await this.call<{ quota: ShareQuota; videos: (SharedVideo & { views: number })[]; gone?: string[] }>(
+        'GET',
+        `/api/share/videos${known.length ? `?ids=${known.map(encodeURIComponent).join(',')}` : ''}`,
+        undefined,
+        5000
+      )
+      this.remember(data.quota)
+      return data
     } catch {
       return null
     }
@@ -86,7 +125,7 @@ export class ZakShare {
   /** The code received: this installation is signed in, its videos go to the account. */
   async verify(email: string, code: string): Promise<ShareQuota> {
     try {
-      return (await this.call<{ quota: ShareQuota }>('POST', '/api/share/account/verify', { email, code })).quota
+      return this.remember((await this.call<{ quota: ShareQuota }>('POST', '/api/share/account/verify', { email, code })).quota)
     } catch (err) {
       throw new Error(explain(err))
     }
@@ -94,6 +133,8 @@ export class ZakShare {
 
   /** Signed out: the account keeps its videos. */
   async signOut(): Promise<ShareQuota> {
+    // Signed out here even if the service can't be told.
+    rmSync(this.accountFile(), { force: true })
     try {
       return (await this.call<{ quota: ShareQuota }>('POST', '/api/share/account/logout', {})).quota
     } catch (err) {
@@ -173,6 +214,8 @@ function explain(err: unknown): string {
         return t('Tu partages déjà {count} vidéos, le maximum gratuit. Arrête d’en partager une pour partager celle-ci.', { count: quota?.limit ?? 5 })
       case 'too_long':
         return t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round((quota?.maxSeconds ?? 300) / 60) })
+      case 'account_required':
+        return t('Connecte-toi à ton compte Zak pour partager une vidéo.')
       case 'bad_email':
         return t('Cette adresse e-mail ne semble pas valide.')
       case 'too_soon':

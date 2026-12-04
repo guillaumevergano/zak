@@ -263,6 +263,9 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('record:access', (_e, ask) => recordTool.access(ask))
   handle('record:openPrivacy', (_e, kind) => recordTool.openPrivacy(kind))
   handle('record:settings', () => recordTool.settingsNow())
+  handle('record:account', () => recordings.account())
+  handle('record:sendCode', (_e, email) => recordings.sendCode(email))
+  handle('record:signIn', (_e, email, code) => recordings.signIn(email, code))
   handle('record:start', (e, request) => recordTool.begin(windowOf(e), request))
   // The recorder's own windows (not browser windows): each call checks its sender.
   handle('record:setup', (e) => recordTool.setup(e.sender))

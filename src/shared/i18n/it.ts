@@ -935,7 +935,10 @@ export const IT: Record<string, string> = {
   'Gratuit': 'Gratis',
   'Déconnecté': 'Disconnesso',
   'Se déconnecter': 'Esci',
-  'Avec un compte Zak, tu retrouves tes vidéos partagées sur tous tes ordinateurs.': 'Con un account Zak ritrovi i tuoi video condivisi su tutti i tuoi computer.',
+  'Connecte-toi à ton compte Zak pour enregistrer ton écran et partager tes vidéos.': 'Accedi al tuo account Zak per registrare lo schermo e condividere i tuoi video.',
+  'Connecte-toi à ton compte Zak pour partager une vidéo.': 'Accedi al tuo account Zak per condividere un video.',
+  'Crée ton compte Zak pour enregistrer': 'Crea il tuo account Zak per registrare',
+  'C’est gratuit : tu enregistres ton écran et tu partages jusqu’à {count} vidéos par un lien, de {minutes} min chacune.': 'È gratis: registri lo schermo e condividi fino a {count} video con un link, di {minutes} min ciascuno.',
   'Se connecter à Zak': 'Accedi a Zak',
   'Tape ton adresse e-mail : tu vas recevoir un code à 6 chiffres. Pas de mot de passe.': 'Scrivi il tuo indirizzo e-mail: riceverai un codice di 6 cifre. Nessuna password.',
   'ton@adresse.fr': 'tu@esempio.it',
@@ -948,5 +951,4 @@ export const IT: Record<string, string> = {
   '1 vidéo partagée': '1 video condiviso',
   '{count} vidéos partagées': '{count} video condivisi',
   'Premium : sans limite de nombre ni de durée.': 'Premium: nessun limite di numero né di durata.',
-  'Connecte-toi à un compte premium pour la partager.': 'Accedi con un account premium per condividerlo.',
 }
