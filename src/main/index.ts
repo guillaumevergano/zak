@@ -24,14 +24,14 @@ import { PipController } from './pip/PipController'
 import { MiniPlayer } from './pip/MiniPlayer'
 import { enableAdBlocker } from './adblock/AdBlocker'
 import { SafeBrowsing, leaveDangerousPage } from './safety/SafeBrowsing'
-import { detectBrowsers, readChromiumBookmarks, readChromiumHistory } from './import/chromium'
+import { detectBrowsers, isProfileOf, listProfiles, readChromiumBookmarks, readChromiumHistory, type InstalledBrowser } from './import/chromium'
 import { PasswordStore } from './passwords/PasswordStore'
 import { startCrashReporter } from './support/report'
 import { DEFAULT_PROFILE_ID, Profiles } from './profiles/Profiles'
 import { PasswordManager } from './passwords/PasswordManager'
 import { Headlines } from './newtab/headlines'
 import { keychainCipher, keychainIsSafe, passwordRoutes } from './passwords/routes'
-import type { ImportSource } from '@shared/types'
+import type { ImportProfiles } from '@shared/types'
 
 /** Where the AI agents keep their configuration (ZAK_AGENTS_HOME: a fake home for the e2e tests). */
 function agentPaths(): AgentPaths {
@@ -49,11 +49,28 @@ function shouldWelcome(settings: SettingsStore): boolean {
   return !settings.isOnboarded()
 }
 
-/** Chromium browsers to import from (ZAK_IMPORT_HOME: a fake home folder for the e2e tests). */
-function importSources(): ImportSource[] {
-  const home = process.env['ZAK_IMPORT_HOME'] ?? app.getPath('home')
-  const localAppData = process.env['ZAK_IMPORT_HOME'] ?? process.env['LOCALAPPDATA']
-  return detectBrowsers({ platform: process.platform, home, localAppData }).map((b) => ({ browser: b.name, profiles: b.profiles }))
+/**
+ * Chromium browsers to import from, found without reading their data (ZAK_IMPORT_HOME: a fake
+ * home folder for the e2e tests, its Applications folder only).
+ */
+function importBrowsers(): InstalledBrowser[] {
+  const fakeHome = process.env['ZAK_IMPORT_HOME']
+  const home = fakeHome ?? app.getPath('home')
+  const localAppData = fakeHome ?? process.env['LOCALAPPDATA']
+  return detectBrowsers({ platform: process.platform, home, localAppData, appDirs: fakeHome ? [join(fakeHome, 'Applications')] : undefined })
+}
+
+/** A browser's profiles, read on the user's click. */
+function importProfiles(browserId: string): ImportProfiles {
+  const browser = importBrowsers().find((b) => b.id === browserId)
+  if (!browser) throw new Error(t('Profil inconnu'))
+  return listProfiles(browser.userData)
+}
+
+/** Privacy & Security → Files & Folders, where Zak can be let read the other browsers' data. */
+function openFilesPrivacy(): null {
+  if (process.platform === 'darwin') void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders')
+  return null
 }
 import { installAppMenu } from './menu/AppMenu'
 import { showSplash } from './windows/Splash'
@@ -535,8 +552,8 @@ app.whenReady().then(async () => {
   const extensions = new ExtensionsHost(browsingSession, windows, settings)
   await extensions.init()
   const importProfile = (profile: string, bookmarks: boolean, withHistory: boolean) => {
-    // Only a profile found by importSources: the page cannot make main read any folder.
-    if (!importSources().some((s) => s.profiles.some((p) => p.path === profile))) throw new Error(t('Profil inconnu'))
+    // Only a profile folder of an installed browser: the page cannot make main read any folder.
+    if (!importBrowsers().some((b) => isProfileOf(profile, b.userData))) throw new Error(t('Profil inconnu'))
     const parsed = bookmarks ? readChromiumBookmarks(profile) : null
     const added = parsed ? sidebar.importParsed(parsed) : { favorites: 0, folders: 0 }
     const pages = withHistory ? history.importVisits(readChromiumHistory(profile)) : 0
@@ -692,13 +709,17 @@ app.whenReady().then(async () => {
       openProfile(id)
       return null
     },
-    'settings/importSources': () => importSources(),
+    'settings/importSources': () => importBrowsers().map((b) => ({ id: b.id, browser: b.name })),
+    'settings/importProfiles': ({ browser }) => importProfiles(browser),
+    'settings/openFilesPrivacy': () => openFilesPrivacy(),
     'settings/importFrom': ({ profile, bookmarks, history: withHistory }) => importProfile(profile, bookmarks, withHistory),
     'welcome/state': () => ({
-      sources: importSources(),
+      sources: importBrowsers().map((b) => ({ id: b.id, browser: b.name })),
       defaultBrowser: defaultBrowserStatus(),
       language: settings.getGeneral().language
     }),
+    'welcome/importProfiles': ({ browser }) => importProfiles(browser),
+    'welcome/openFilesPrivacy': () => openFilesPrivacy(),
     'welcome/importFrom': ({ profile }) => importProfile(profile, true, true),
     'welcome/makeDefaultBrowser': () => makeDefaultBrowser(),
     'welcome/setLanguage': ({ language }) => {

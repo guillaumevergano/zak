@@ -444,9 +444,16 @@ export interface ProfileInfo {
 }
 
 /** Another browser to import from (zak://settings → Importer). */
+/** A browser installed on this computer that Zak can import from (its data is read only on « Importer »). */
 export interface ImportSource {
+  id: string
   browser: string
+}
+
+/** Its profiles with something to import; `blocked`: macOS refused to let Zak read them. */
+export interface ImportProfiles {
   profiles: { path: string; name: string }[]
+  blocked: boolean
 }
 
 /** "Effacer les données de navigation" on zak://settings. */

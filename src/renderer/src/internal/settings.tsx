@@ -26,6 +26,7 @@ import { ExtensionsPanel } from './ExtensionsPanel'
 import { permissionLabel } from '../lib/permissions'
 import { SEARCH_ENGINES, type SearchEngine } from '@shared/url'
 import { callInternal } from './api'
+import { useBrowserImport } from './browserImport'
 import { SmallButton, Toggle } from './ui'
 import { CustomIcon } from '../components/CustomIcon'
 import { IconPicker } from './IconPicker'
@@ -718,21 +719,18 @@ function ImportBookmarks({ onError }: { onError: (err: unknown) => void }): JSX.
   )
 }
 
-/** Favorites and history of Chrome, Edge, Brave, Arc… read from their profile on this computer. */
+/** Favorites and history of Chrome, Edge, Brave, Arc… read from their profile on this computer, on « Importer » only. */
 function ImportFromBrowser({ onError }: { onError: (err: unknown) => void }): JSX.Element | null {
   const [sources, setSources] = useState<ImportSource[] | null>(null)
-  const [profile, setProfile] = useState('')
   const [bookmarks, setBookmarks] = useState(true)
   const [withHistory, setWithHistory] = useState(true)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<string | null>(null)
+  const pick = useBrowserImport(sources ?? [], (browser) => callInternal('settings/importProfiles', { browser }))
 
   useEffect(() => {
     callInternal('settings/importSources', null)
-      .then((found) => {
-        setSources(found)
-        setProfile(found[0]?.profiles[0]?.path ?? '')
-      })
+      .then(setSources)
       .catch(() => setSources([]))
   }, [])
 
@@ -740,8 +738,11 @@ function ImportFromBrowser({ onError }: { onError: (err: unknown) => void }): JS
   const run = (): void => {
     setBusy(true)
     setResult(null)
-    callInternal('settings/importFrom', { profile, bookmarks, history: withHistory })
+    pick
+      .resolve()
+      .then((profile) => (profile ? callInternal('settings/importFrom', { profile, bookmarks, history: withHistory }) : null))
       .then((r) => {
+        if (!r) return
         const parts = [
           bookmarks && plural(r.favorites, '{n} favori', '{n} favoris'),
           bookmarks && r.folders > 0 && plural(r.folders, '{n} dossier', '{n} dossiers'),
@@ -752,24 +753,37 @@ function ImportFromBrowser({ onError }: { onError: (err: unknown) => void }): JS
       .catch(onError)
       .finally(() => setBusy(false))
   }
+  const detail = pick.blocked ? (
+    <>
+      {t('macOS a empêché Zak de lire les données de ce navigateur. Autorisez Zak dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers, puis réessayez.')}{' '}
+      <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-violet underline" onClick={() => void callInternal('settings/openFilesPrivacy', null)}>
+        {t('Ouvrir les Réglages Système')}
+      </button>
+    </>
+  ) : pick.empty ? (
+    t('Rien à importer depuis ce navigateur.')
+  ) : (
+    result ?? t("Lu directement sur cet ordinateur. Les mots de passe s'importent depuis un fichier CSV (section Mots de passe ci-dessous).")
+  )
   return (
-    <Row
-      title={t('Importer depuis un autre navigateur')}
-      detail={
-        result ??
-        t("Lu directement sur cet ordinateur. Les mots de passe s'importent depuis un fichier CSV (section Mots de passe ci-dessous).")
-      }
-    >
+    <Row title={t('Importer depuis un autre navigateur')} detail={detail}>
       <div className="flex flex-col items-end gap-2">
-        <select aria-label={t('Navigateur à importer')} className={selectClass} value={profile} onChange={(e) => setProfile(e.target.value)}>
-          {sources.map((s) =>
-            s.profiles.map((p) => (
-              <option key={p.path} value={p.path}>
-                {s.profiles.length > 1 ? `${s.browser} — ${p.name}` : s.browser}
-              </option>
-            ))
-          )}
+        <select aria-label={t('Navigateur à importer')} className={selectClass} value={pick.browser} onChange={(e) => pick.setBrowser(e.target.value)}>
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.browser}
+            </option>
+          ))}
         </select>
+        {pick.profiles && pick.profiles.length > 1 && (
+          <select aria-label={t('Profil à importer')} className={selectClass} value={pick.profile} onChange={(e) => pick.setProfile(e.target.value)}>
+            {pick.profiles.map((p) => (
+              <option key={p.path} value={p.path}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <div className="flex items-center gap-3 text-[13px] text-ink">
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={bookmarks} onChange={(e) => setBookmarks(e.target.checked)} /> {t('Favoris')}
@@ -1289,7 +1303,7 @@ const HEADLINE_SOURCES: [NewtabHeadlineSource, string][] = [
   ['wikipedia', t('Le saviez-vous ?')]
 ]
 
-function Row(props: { title: string; detail?: string; children: ReactNode }): JSX.Element {
+function Row(props: { title: string; detail?: ReactNode; children: ReactNode }): JSX.Element {
   return (
     <div className="flex items-center gap-4 border-t border-violet/10 py-3">
       <div className="min-w-0 flex-1">

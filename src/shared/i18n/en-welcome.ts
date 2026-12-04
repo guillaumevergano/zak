@@ -21,5 +21,9 @@ export const EN_WELCOME: Record<string, string> = {
   Langue: 'Language',
   'Celle du système': 'Same as the system',
   'Appliquée au prochain lancement de Zak.': 'Applied the next time Zak starts.',
-  Commencer: 'Get started'
+  Commencer: 'Get started',
+  'Profil à importer': 'Profile to import',
+  'macOS a empêché Zak de lire les données de ce navigateur. Autorisez Zak dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers, puis réessayez.': 'macOS stopped Zak from reading this browser’s data. Allow Zak in System Settings → Privacy & Security → Files & Folders, then try again.',
+  'Ouvrir les Réglages Système': 'Open System Settings',
+  'Rien à importer depuis ce navigateur.': 'Nothing to import from this browser.'
 }

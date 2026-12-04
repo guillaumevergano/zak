@@ -951,4 +951,8 @@ export const DE: Record<string, string> = {
   '1 vidéo partagée': '1 geteiltes Video',
   '{count} vidéos partagées': '{count} geteilte Videos',
   'Premium : sans limite de nombre ni de durée.': 'Premium: keine Begrenzung der Anzahl oder Länge.',
+  'Profil à importer': 'Zu importierendes Profil',
+  'macOS a empêché Zak de lire les données de ce navigateur. Autorisez Zak dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers, puis réessayez.': 'macOS hat Zak daran gehindert, die Daten dieses Browsers zu lesen. Erlauben Sie Zak unter Systemeinstellungen → Datenschutz & Sicherheit → Dateien & Ordner und versuchen Sie es erneut.',
+  'Ouvrir les Réglages Système': 'Systemeinstellungen öffnen',
+  'Rien à importer depuis ce navigateur.': 'Nichts aus diesem Browser zu importieren.'
 }

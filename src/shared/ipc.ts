@@ -27,6 +27,7 @@ import type {
   NewtabHeadline,
   AgentId,
   AgentStatus,
+  ImportProfiles,
   ImportSource,
   McpState,
   McpToolInfo,
@@ -511,7 +512,11 @@ export interface InternalApiRoutes {
   'settings/openProfile': { body: { id: string }; result: null }
   /** Other Chromium browsers installed (Chrome, Edge, Brave, Arc…) and their profiles. */
   'settings/importSources': { body: null; result: ImportSource[] }
-  /** Imports a profile's favorites and/or history (`profile` = a path from importSources). */
+  /** Reads a browser's profiles (on the user's click: macOS protects other apps' data). */
+  'settings/importProfiles': { body: { browser: string }; result: ImportProfiles }
+  /** Opens the macOS privacy pane where Zak can be let read other apps' data. */
+  'settings/openFilesPrivacy': { body: null; result: null }
+  /** Imports a profile's favorites and/or history (`profile` = a path from importProfiles). */
   'settings/importFrom': {
     body: { profile: string; bookmarks: boolean; history: boolean }
     result: { favorites: number; folders: number; pages: number }
@@ -584,6 +589,8 @@ export interface InternalApiRoutes {
   'passwords/export': { body: null; result: { count: number } | null }
   /** zak://welcome, shown at the first launch: same actions as the settings. */
   'welcome/state': { body: null; result: { sources: ImportSource[]; defaultBrowser: DefaultBrowserStatus; language: GeneralSettings['language'] } }
+  'welcome/importProfiles': { body: { browser: string }; result: ImportProfiles }
+  'welcome/openFilesPrivacy': { body: null; result: null }
   'welcome/importFrom': { body: { profile: string }; result: { favorites: number; folders: number; pages: number } }
   'welcome/makeDefaultBrowser': { body: null; result: DefaultBrowserStatus }
   'welcome/setLanguage': { body: { language: GeneralSettings['language'] }; result: null }
@@ -644,6 +651,8 @@ export const INTERNAL_API_ROUTES = [
   'settings/removeProfile',
   'settings/openProfile',
   'settings/importSources',
+  'settings/importProfiles',
+  'settings/openFilesPrivacy',
   'settings/importFrom',
   'settings/defaultBrowser',
   'settings/makeDefaultBrowser',
@@ -693,6 +702,8 @@ export const INTERNAL_API_ROUTES = [
   'passwords/import',
   'passwords/export',
   'welcome/state',
+  'welcome/importProfiles',
+  'welcome/openFilesPrivacy',
   'welcome/importFrom',
   'welcome/makeDefaultBrowser',
   'welcome/setLanguage',
