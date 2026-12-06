@@ -167,6 +167,12 @@ export class WindowManager extends EventEmitter<WindowManagerEvents> {
     })
 
     window.on('minimize', () => this.pip.onWindowMinimized(tabs.getActive()))
+    // Three-finger swipe (macOS, when « Swipe between pages » is set to three fingers): back, forward.
+    window.on('swipe', (_e, direction) => {
+      const history = tabs.getActive()?.navigationHistory
+      if (direction === 'right' && history?.canGoBack()) history.goBack()
+      if (direction === 'left' && history?.canGoForward()) history.goForward()
+    })
     window.on('restore', () => this.pip.onWindowRestored(tabs.getActive()))
     window.on('close', () => this.emit('window-closing', handle))
     window.on('closed', () => {

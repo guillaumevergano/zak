@@ -87,6 +87,7 @@ import { enterQuietMode } from './windows/quietMode'
 import { fetchSiteIcon } from './sidebar/siteIcon'
 import { HttpAuth } from './auth/HttpAuth'
 import { reloadPage, TabManager } from './tabs/TabManager'
+import { twoFingerSwipeEnabled } from './tabs/swipeSetting'
 import { toUrl } from '@shared/url'
 import { SiteColorScheme } from './tabs/colorScheme'
 import { CookieTool } from './tools/CookieTool'
@@ -381,6 +382,9 @@ app.whenReady().then(async () => {
   // one chosen in Réglages), whatever Zak's theme (tabs/colorScheme.ts).
   const siteScheme = new SiteColorScheme(() => settings.getGeneral().sitesTheme)
   TabManager.colorScheme = siteScheme
+  // Before the first window: its first page gets the swipe too (a few ms).
+  // ZAK_SWIPE: 1 / 0 forces it on / off (e2e tests).
+  TabManager.swipeNavigation = process.env['ZAK_SWIPE'] === '1' || ((await twoFingerSwipeEnabled()) && process.env['ZAK_SWIPE'] !== '0')
   // Cookie banners answered by Zak (§6.8), in every tab.
   const cookieTool = new CookieTool(() => settings.getTools().cookies)
   TabManager.cookies = cookieTool

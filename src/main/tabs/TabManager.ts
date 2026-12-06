@@ -4,6 +4,7 @@ import { WebContentsView, type BaseWindow, type Session, type WebContents } from
 import type { LayoutInsets, PageScroll, Rect, TabGroupInfo, TabId, TabInfo, TabSplitInfo, TabsState } from '@shared/types'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { SCROLL_PREFIX, SCROLL_WORLD_ID, scrollScript, scrollToScript } from './scrollScript'
+import { SWIPE_PREFIX, SWIPE_WORLD_ID, swipeScript } from './swipeScript'
 import { endOfGroup, groupAt, nextColor, usedGroups } from './groups'
 import { outsideSplits, partnerOf, repairSplits, splitOf } from './splits'
 import { clampRatio, splitRects, SPLIT_ZOOM } from '@shared/split'
@@ -181,6 +182,9 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
 
   /** Light or dark for web pages, apart from Zak's theme (colorScheme.ts); set once by index.ts. */
   static colorScheme: SiteColorScheme | null = null
+
+  /** Two-finger swipe between pages (swipeScript.ts): macOS, unless turned off in its Trackpad settings; set by index.ts. */
+  static swipeNavigation = false
 
   /** Zak's « Cookies » tool (tools/CookieTool.ts): answers the cookie banners of each tab; set once by index.ts. */
   static cookies: { attach(wc: WebContents): Promise<void> } | null = null
@@ -997,6 +1001,14 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     if (lay) this.layout()
   }
 
+  /** Two-finger swipe (swipeScript.ts): installed in the page, told where history can go. */
+  private armSwipe(tab: Tab): void {
+    if (!TabManager.swipeNavigation || tab.wc.isDestroyed()) return
+    const history = tab.wc.navigationHistory
+    const code = swipeScript(tab.scrollNonce, history.canGoBack(), history.canGoForward())
+    void tab.wc.executeJavaScriptInIsolatedWorld(SWIPE_WORLD_ID, [{ code }]).catch(() => {})
+  }
+
   private layout(): void {
     const active = this.activeId !== null ? this.tabs.get(this.activeId) : undefined
     if (!active || this.lent.has(active.id)) return
@@ -1122,10 +1134,23 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
       void wc.insertCSS(SCROLLBAR_CSS, { cssOrigin: 'user' }).catch(() => {})
       void wc.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {})
       void wc.executeJavaScriptInIsolatedWorld(SCROLL_WORLD_ID, [{ code: scrollScript(tab.scrollNonce) }]).catch(() => {})
+      this.armSwipe(tab)
+    })
+    // Same document, new history entry (single-page apps): where history can go has changed.
+    wc.on('did-navigate-in-page', (_e, _url, isMainFrame) => {
+      if (isMainFrame) this.armSwipe(tab)
     })
     wc.on('console-message', (event) => {
+      if (event.frame !== wc.mainFrame) return
+      const swipe = `${SWIPE_PREFIX}${tab.scrollNonce}:`
+      if (event.message.startsWith(swipe)) {
+        const where = event.message.slice(swipe.length)
+        if (where === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+        if (where === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+        return
+      }
       const prefix = `${SCROLL_PREFIX}${tab.scrollNonce}:`
-      if (!event.message.startsWith(prefix) || event.frame !== wc.mainFrame) return
+      if (!event.message.startsWith(prefix)) return
       const [top, height, viewport] = event.message.slice(prefix.length).split(',').map(Number)
       if ([top, height, viewport].every((n) => Number.isFinite(n))) this.emit('scroll', tab.id, { top: top!, height: height!, viewport: viewport! })
     })
