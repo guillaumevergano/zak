@@ -202,12 +202,10 @@ export interface InvokeChannels {
   'record:openPrivacy': { args: [kind: 'screen' | 'camera' | 'mic']; result: void }
   /** The camera and microphone chosen last (setup panel). */
   'record:settings': { args: []; result: RecordSettings }
-  /** The Zak account recording needs (CLAUDE.md §6.8), or null: the setup panel signs in first. */
+  /** The Zak account recording needs (CLAUDE.md §6.8), or null: then zak://account signs in. */
   'record:account': { args: []; result: ShareAccount | null }
-  /** Setup panel: a sign-in code sent to the address. */
-  'record:sendCode': { args: [email: string]; result: void }
-  /** Setup panel: signed in with the code received; the account. */
-  'record:signIn': { args: [email: string, code: string]; result: ShareAccount | null }
+  /** Setup panel, signed out: zak://account in a tab (the panel closes when the user goes to their e-mails). */
+  'record:openAccount': { args: []; result: void }
   /** « Enregistrer »: the setup panel closes, the bubble and the controls open, the countdown starts. */
   'record:start': { args: [request: RecordRequest]; result: void }
   /** Recorder controls only: what to record. */
@@ -353,8 +351,7 @@ export const INVOKE_CHANNELS = [
   'record:openPrivacy',
   'record:settings',
   'record:account',
-  'record:sendCode',
-  'record:signIn',
+  'record:openAccount',
   'record:start',
   'record:setup',
   'record:begin',
@@ -580,6 +577,12 @@ export interface InternalApiRoutes {
   'recordings/signIn': { body: { email: string; code: string }; result: null }
   /** Signed out: the account keeps its videos. */
   'recordings/signOut': { body: null; result: null }
+  /** zak://account (CLAUDE.md §6.8): signing in to a Zak account, in a tab of its own. */
+  'account/state': { body: null; result: ShareAccount | null }
+  'account/sendCode': { body: { email: string }; result: null }
+  'account/signIn': { body: { email: string; code: string }; result: null }
+  /** « Enregistrer mon écran », once signed in: the setup panel, in this window. */
+  'account/record': { body: null; result: null }
   'passwords/list': { body: null; result: SavedLogin[] }
   'passwords/reveal': { body: { id: string }; result: string | null }
   'passwords/add': { body: { url: string; username: string; password: string }; result: SavedLogin[] }
@@ -694,6 +697,10 @@ export const INTERNAL_API_ROUTES = [
   'recordings/sendCode',
   'recordings/signIn',
   'recordings/signOut',
+  'account/state',
+  'account/sendCode',
+  'account/signIn',
+  'account/record',
   'passwords/list',
   'passwords/reveal',
   'passwords/add',
@@ -730,6 +737,7 @@ export const INTERNAL_PAGES = {
   passwords: 'passwords.html',
   colors: 'colors.html',
   recordings: 'recordings.html',
+  account: 'account.html',
   welcome: 'welcome.html',
   appearance: 'appearance.html',
   error: 'error.html'
@@ -745,6 +753,7 @@ export const DOWNLOADS_PAGE_URL = `${INTERNAL_SCHEME}://downloads/`
 export const PASSWORDS_PAGE_URL = `${INTERNAL_SCHEME}://passwords/`
 export const COLORS_PAGE_URL = `${INTERNAL_SCHEME}://colors/`
 export const RECORDINGS_PAGE_URL = `${INTERNAL_SCHEME}://recordings/`
+export const ACCOUNT_PAGE_URL = `${INTERNAL_SCHEME}://account/`
 export const WELCOME_PAGE_URL = `${INTERNAL_SCHEME}://welcome/`
 export const ERROR_PAGE_URL = `${INTERNAL_SCHEME}://error/`
 export const APPEARANCE_PAGE_URL = `${INTERNAL_SCHEME}://appearance/`

@@ -3,7 +3,6 @@ import type { RecordAccess, RecordSource } from '@shared/tools'
 import { t } from '@shared/i18n'
 import type { ShareAccount } from '@shared/recordings'
 import { ToolIcon, type ToolIconName } from '../tools/icons'
-import { SignInForm } from '../tools/SignInForm'
 import { Note, PanelHead, panelClass, Segmented, Success, Switch, ToolButton } from '../tools/ui'
 
 const api = window.zak
@@ -30,7 +29,8 @@ async function listDevices(access: RecordAccess): Promise<Devices> {
 
 /**
  * Screen recording's setup (CLAUDE.md §6.8), over the dimmed page. Recording needs a Zak account:
- * signed out, the panel signs in first (an e-mail, then the code sent to it). Then the screen or
+ * signed out, the sidebar icon and the menus open zak://account instead (a tab that stays while the
+ * user reads the code in their e-mails); should the panel open signed out anyway, it leads there. Then the screen or
  * window to record, the camera (a round bubble in the video) and the microphone. Esc cancels,
  * Enter records.
  */
@@ -67,16 +67,11 @@ export function RecordSetup(): JSX.Element {
                   {t('C’est gratuit : tu enregistres ton écran et tu partages jusqu’à {count} vidéos par un lien, de {minutes} min chacune.', { count: 5, minutes: 5 })}
                 </span>
               </div>
-              <SignInForm
-                className="border-t border-cream-edge pt-3.5"
-                sendCode={(email) => api.invoke('record:sendCode', email)}
-                signIn={async (email, code) => {
-                  const signedIn = await api.invoke('record:signIn', email, code)
-                  if (!signedIn) throw new Error(t('Le partage n’a pas marché. Réessaie dans un moment.'))
-                  return signedIn
-                }}
-                onDone={() => void api.invoke('record:account').then(setAccount)}
-              />
+              <div className="flex justify-end border-t border-cream-edge pt-3.5">
+                <ToolButton kind="primary" testId="record-open-account" onClick={() => void api.invoke('record:openAccount')}>
+                  {t('Créer mon compte')}
+                </ToolButton>
+              </div>
             </div>
           )}
         </div>

@@ -160,22 +160,30 @@ async function fakeShareService(): Promise<FakeShare> {
   return { server, base, uploads, views, devices, codes, plans }
 }
 
-/** Signed out, the recording's setup panel signs in first: an e-mail, then the code sent to it. */
-async function signInFromSetup(app: ElectronApplication, service: FakeShare, email: string): Promise<void> {
-  const panel = overlayOf(app)!.getByTestId('record-sign-in')
-  await expect(panel).toContainText('Crée ton compte Zak pour enregistrer')
-  await panel.getByLabel('Adresse e-mail').fill(email)
-  await panel.getByRole('button', { name: 'Recevoir un code' }).click()
-  await panel.getByLabel('Code reçu par e-mail').fill(service.codes.get(email.toLowerCase())!)
-  await panel.getByRole('button', { name: 'Se connecter' }).click()
-  await expect(overlayOf(app)!.getByTestId('record-source')).toHaveCount(1)
+/** zak://account, the tab where one signs in to record. */
+async function accountPage(app: ElectronApplication): Promise<Page> {
+  await expect.poll(() => app.windows().some((p) => p.url() === 'zak://account/')).toBe(true)
+  return app.windows().find((p) => p.url() === 'zak://account/')!
+}
+
+/** Signed out, the record icon opens zak://account: an e-mail, then the code; then « Enregistrer mon écran ». */
+async function signInFromAccountPage(app: ElectronApplication, service: FakeShare, email: string): Promise<void> {
+  const page = await accountPage(app)
+  const form = page.getByTestId('account-sign-in')
+  await expect(page.locator('h1')).toHaveText('Crée ton compte Zak')
+  await form.getByLabel('Adresse e-mail').fill(email)
+  await form.getByRole('button', { name: 'Recevoir un code' }).click()
+  await form.getByLabel('Code reçu par e-mail').fill(service.codes.get(email.toLowerCase())!)
+  await form.getByRole('button', { name: 'Se connecter' }).click()
+  await expect(page.getByTestId('account-signed-in')).toContainText(`Compte Zak : ${email}`)
+  await page.getByTestId('account-record').click()
 }
 
 /** Records two seconds without the camera (signed in first if need be); its thumbnail shows. */
 async function recordClip(app: ElectronApplication, chrome: Page, signIn?: { service: FakeShare; email: string }): Promise<void> {
   await chrome.getByTestId('tool-action-record').click()
+  if (signIn) await signInFromAccountPage(app, signIn.service, signIn.email)
   await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').isVisible() ?? false).toBe(true)
-  if (signIn) await signInFromSetup(app, signIn.service, signIn.email)
   await overlayOf(app)!.getByRole('checkbox', { name: 'Caméra' }).uncheck()
   await overlayOf(app)!.getByRole('button', { name: 'Enregistrer' }).click()
   await expect.poll(() => !!windowAt(app, '#recorder-controls')).toBe(true)
@@ -193,7 +201,7 @@ test('a recording is shared by a link: uploaded, link copied, views shown, quota
   const { app, chrome } = await launch('recordings-share', profile, { ZAK_RECORD_FAKE: '1', ZAK_SHARE_API: service.base })
   const record = (): Promise<void> => recordClip(app, chrome)
   try {
-    // Recording needs a Zak account: signed out, the setup panel signs in first, then records.
+    // Recording needs a Zak account: signed out, zak://account signs in first, then records.
     await recordClip(app, chrome, { service, email: 'free@example.com' })
 
     // From the thumbnail: « Partager un lien » uploads it (and its poster), the link is copied.
@@ -241,19 +249,34 @@ test('signed in to a premium Zak account, sharing has no limit; signed out, reco
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ general: { downloadDir: downloads } }))
   const { app, chrome } = await launch('recordings-account', profile, { ZAK_RECORD_FAKE: '1', ZAK_SHARE_API: service.base })
   try {
-    // The setup panel's sign-in: a wrong code is said, the right one signs in.
+    // Signed out, the record icon opens zak://account in a tab (no panel over the page).
     await chrome.getByTestId('tool-action-record').click()
-    await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').isVisible() ?? false).toBe(true)
-    const panel = overlayOf(app)!.getByTestId('record-sign-in')
-    await panel.getByLabel('Adresse e-mail').fill('Me@Example.com')
-    await panel.getByRole('button', { name: 'Recevoir un code' }).click()
-    await expect(panel).toContainText('Le code est parti à Me@Example.com')
-    await panel.getByLabel('Code reçu par e-mail').fill('999999')
-    await panel.getByRole('button', { name: 'Se connecter' }).click()
-    await expect(panel.getByRole('alert')).toHaveText('Ce code n’est pas le bon.')
-    await panel.getByLabel('Code reçu par e-mail').fill(service.codes.get('me@example.com')!)
-    await panel.getByRole('button', { name: 'Se connecter' }).click()
-    await expect(overlayOf(app)!.getByTestId('record-source')).toHaveCount(1)
+    const page = await accountPage(app)
+    expect((await overlayOf(app)?.getByTestId('record-setup').count()) ?? 0).toBe(0)
+    const form = page.getByTestId('account-sign-in')
+    await form.getByLabel('Adresse e-mail').fill('Me@Example.com')
+    await form.getByRole('button', { name: 'Recevoir un code' }).click()
+    await expect(form).toContainText('Le code est parti à Me@Example.com')
+
+    // Off to the e-mails in another tab, and back: the form still waits for the code.
+    const tabs = chrome.getByTestId('tab')
+    const count = await tabs.count()
+    await tabs.first().click()
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+    // Clicking the record icon again brings the same tab back, not a new one.
+    await chrome.getByTestId('tool-action-record').click()
+    await expect(tabs).toHaveCount(count)
+    await expect(form.getByLabel('Code reçu par e-mail')).toBeVisible()
+
+    // A wrong code is said, the right one signs in; then « Enregistrer mon écran » opens the panel.
+    await form.getByLabel('Code reçu par e-mail').fill('999999')
+    await form.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(form.getByRole('alert')).toHaveText('Ce code n’est pas le bon.')
+    await form.getByLabel('Code reçu par e-mail').fill(service.codes.get('me@example.com')!)
+    await form.getByRole('button', { name: 'Se connecter' }).click()
+    await expect(page.getByTestId('account-signed-in')).toContainText('Compte Zak : me@example.com')
+    await page.getByTestId('account-record').click()
+    await expect.poll(() => overlayOf(app)?.getByTestId('record-source').count() ?? 0).toBe(1)
     await overlayOf(app)!.keyboard.press('Escape')
     await expect.poll(() => overlayOf(app)?.getByTestId('record-setup').count() ?? 0).toBe(0)
 
@@ -282,8 +305,7 @@ test('signed in to a premium Zak account, sharing has no limit; signed out, reco
     await expect(library.getByTestId('share-quota')).toHaveCount(0)
     await expect(library.getByTestId('recording-link')).toHaveCount(2)
     await chrome.getByTestId('tool-action-record').click()
-    await expect.poll(() => overlayOf(app)?.getByTestId('record-sign-in').isVisible() ?? false).toBe(true)
-    await overlayOf(app)!.keyboard.press('Escape')
+    await expect(page.getByTestId('account-sign-in')).toBeVisible()
 
     // Signed in again from the library.
     await account.getByTestId('account-sign-in').click()

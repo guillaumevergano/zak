@@ -67,6 +67,7 @@ export default defineConfig({
           passwords: resolve(__dirname, 'src/renderer/passwords.html'),
           colors: resolve(__dirname, 'src/renderer/colors.html'),
           recordings: resolve(__dirname, 'src/renderer/recordings.html'),
+          account: resolve(__dirname, 'src/renderer/account.html'),
           welcome: resolve(__dirname, 'src/renderer/welcome.html'),
           error: resolve(__dirname, 'src/renderer/error.html')
         }

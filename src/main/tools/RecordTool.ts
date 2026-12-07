@@ -78,6 +78,12 @@ export class RecordTool {
       return
     }
     if (!this.enabled() || handle.window.isDestroyed()) return
+    // Recording needs a Zak account: signed out, zak://account first, in a tab that stays while
+    // the user fetches the code from their e-mails.
+    if (this.recordings && !this.recordings.signedIn()) {
+      this.recordings.openAccount(handle)
+      return
+    }
     const active = handle.tabs.getActive()
     const frame = active ? handle.tabs.pageBounds(active.id) : null
     if (frame) void handle.overlay.open({ kind: 'record-setup', frame })

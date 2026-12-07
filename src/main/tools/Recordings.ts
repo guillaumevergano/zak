@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { clipboard, nativeImage, shell } from 'electron'
 import { t } from '@shared/i18n'
-import { RECORDINGS_PAGE_URL } from '@shared/ipc'
+import { ACCOUNT_PAGE_URL, RECORDINGS_PAGE_URL } from '@shared/ipc'
 import { NO_SHARE, type RecordingInfo, type RecordingShare, type RecordingsPageState, type ShareAccount } from '@shared/recordings'
 import type { ZakShare } from '../share/ZakShare'
 import type { RecordingRow, RecordingsStore } from '../store/recordings'
@@ -164,6 +164,17 @@ export class Recordings {
 
   openPage(handle: BrowserWindowHandle): void {
     handle.tabs.create(RECORDINGS_PAGE_URL)
+  }
+
+  /**
+   * zak://account, to sign in before recording: a tab of its own, not the panel over the page,
+   * which closes as soon as the user switches tabs to read the code in their e-mails. The tab
+   * already open is brought back, with what was typed in it.
+   */
+  openAccount(handle: BrowserWindowHandle): void {
+    const open = handle.tabs.webContentsList().find((wc) => wc.getURL().startsWith(ACCOUNT_PAGE_URL))
+    if (open) handle.tabs.activate(open.id)
+    else handle.tabs.create(ACCOUNT_PAGE_URL)
   }
 
   private publish(id: string, share: RecordingShare): void {
