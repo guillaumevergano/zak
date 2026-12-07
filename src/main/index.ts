@@ -234,9 +234,9 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('tabs:getState', (e) => tabsOf(e).getState())
   handle('widevine:getStatus', () => widevine)
 
-  handle('sidebar:getState', () => sidebar.state())
-  handle('sidebar:setLayout', (_e, layout) => {
-    sidebar.setLayout(layout)
+  handle('sidebar:getState', (e) => sidebar.state(windowOf(e)))
+  handle('sidebar:setLayout', (e, layout) => {
+    sidebar.setLayout(layout, windowOf(e))
   })
   handle('favorites:add', (_e, input) => sidebar.change(() => favorites.addFavorite(input, undefined, input.row)))
   handle('favorites:addFromTab', (e, tabId, folderId, index, row) => sidebar.addFromTab(windowOf(e), tabId, folderId, index, row))
@@ -733,7 +733,8 @@ app.whenReady().then(async () => {
       settings.setGeneral({ language })
       return null
     },
-    'settings/setSidebar': ({ collapsed, side, tabs }) => sidebar.setLayout({ collapsed, side, tabs }),
+    // Réglages → « Barre latérale réduite »: the window the settings are open in.
+    'settings/setSidebar': ({ collapsed, side, tabs }) => sidebar.setLayout({ collapsed, side, tabs }, collapsed === undefined ? undefined : windows.focusedNormal()),
     'appearance/get': () => ({
       appearance: settings.getAppearance(),
       theme: settings.getGeneral().theme,

@@ -13,11 +13,20 @@ import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManage
  * context menus. Every change is pushed to all windows (`sidebar:state`).
  */
 export class SidebarController {
+  /**
+   * Folded or not, window by window: folding the sidebar in one window leaves the others as they
+   * are. A new window starts as the last one folded or unfolded (the saved setting).
+   */
+  private readonly folded = new WeakMap<BrowserWindowHandle, boolean>()
+  /** The saved folding as Zak last wrote it: another value means the settings file was edited outside Zak. */
+  private savedFolding: boolean
+
   constructor(
     private readonly favorites: FavoritesStore,
     private readonly settings: SettingsStore,
     private readonly windows: WindowManager
   ) {
+    this.savedFolding = settings.getSidebar().collapsed
     windows.on('tab-favicon', (pageUrl, favicon) => {
       if (this.favorites.updateFavicon(pageUrl, favicon)) this.broadcast()
     })
@@ -58,11 +67,17 @@ export class SidebarController {
     return { favorites, folders }
   }
 
-  state(): SidebarState {
+  /** The sidebar as one window shows it (its own folding); without a window, the saved setting. */
+  state(handle?: BrowserWindowHandle): SidebarState {
+    const layout = this.settings.getSidebar()
+    if (handle) {
+      if (!this.folded.has(handle)) this.folded.set(handle, layout.collapsed)
+      layout.collapsed = this.folded.get(handle)!
+    }
     return {
       folders: this.favorites.folders(),
       favorites: this.favorites.favorites(),
-      layout: this.settings.getSidebar(),
+      layout,
       extensionBar: this.settings.getExtensionBar(),
       tools: enabledTools(this.settings.getTools())
     }
@@ -75,8 +90,16 @@ export class SidebarController {
     return result
   }
 
-  /** Width, folding, side, tabs position: every window follows at once. */
-  setLayout(patch: Partial<SidebarLayout>): SidebarLayout {
+  /**
+   * Width, side, tabs position: every window follows at once. Folding is the given window's own
+   * (also kept as the setting, for the windows opened next); without a window, every window folds.
+   */
+  setLayout(patch: Partial<SidebarLayout>, handle?: BrowserWindowHandle): SidebarLayout {
+    if (patch.collapsed !== undefined) {
+      if (handle) this.folded.set(handle, patch.collapsed)
+      else for (const each of this.windows.all()) this.folded.set(each, patch.collapsed)
+      this.savedFolding = patch.collapsed
+    }
     return this.change(() => this.settings.setSidebar(patch))
   }
 
@@ -149,8 +172,13 @@ export class SidebarController {
   /** Pushes the sidebar state (favorites, layout, extension bar) to every window. */
   /** After any change, also one made to the settings file outside Zak. */
   broadcast(): void {
-    const state = this.state()
-    this.windows.setTabsPosition(state.layout.tabs)
-    this.windows.broadcast('sidebar:state', state)
+    const saved = this.settings.getSidebar()
+    // Folded or unfolded in the settings file, by hand or by an agent: every window follows.
+    if (saved.collapsed !== this.savedFolding) {
+      for (const each of this.windows.all()) this.folded.set(each, saved.collapsed)
+    }
+    this.savedFolding = saved.collapsed
+    this.windows.setTabsPosition(saved.tabs)
+    for (const handle of this.windows.all()) this.windows.send(handle, 'sidebar:state', this.state(handle))
   }
 }
