@@ -16,6 +16,23 @@ describe('HistoryStore', () => {
     expect(entry).toMatchObject({ url: 'https://a.test/', title: 'A bis', visitCount: 2, visitedAt: 2000 })
   })
 
+  it("gives a page without an icon its site's icon (single-page apps, imported history)", () => {
+    store.importVisits([{ url: 'https://app.test/old', title: 'Old', visitedAt: 500, visitCount: 3 }])
+    store.recordVisit('https://other.test/', 'Other', 600)
+    store.recordVisit('https://app.test/', 'App', 1000)
+    store.setFavicon('https://app.test/', 'https://app.test/icon.png')
+    // Reached in-page: no new favicon event, the site's icon all the same.
+    store.recordVisit('https://app.test/list/42', 'Item', 2000)
+    const icon = (url: string): string | null => store.search('').find((e) => e.url === url)!.favicon
+    expect(icon('https://app.test/list/42')).toBe('https://app.test/icon.png')
+    expect(icon('https://app.test/old')).toBe('https://app.test/icon.png')
+    expect(icon('https://other.test/')).toBeNull()
+    // A page's own icon stays its own.
+    store.setFavicon('https://app.test/list/42', 'https://app.test/item.png')
+    store.setFavicon('https://app.test/', 'https://app.test/new.png')
+    expect(icon('https://app.test/list/42')).toBe('https://app.test/item.png')
+  })
+
   it('ignores internal and non-web pages', () => {
     store.recordVisit('zak://settings/', 'Réglages')
     store.recordVisit('about:blank', '')
