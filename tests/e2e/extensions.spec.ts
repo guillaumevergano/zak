@@ -130,17 +130,28 @@ test('pick and order the extension icons of the sidebar in the settings', async 
   const item = page.locator(`[data-testid="extension-bar-item"][data-extension-id="${actionId}"]`)
   await expect(item).toBeVisible()
 
-  // Hide it: gone from the sidebar; show it again: back.
-  await item.getByRole('switch').click()
+  // Hide it from its row's settings: gone from the bar and its preview; show it again: back.
+  const row = page.locator(`ul[aria-label="Extensions installées"] li[data-extension-id="${actionId}"]`)
+  await row.getByRole('button', { name: /^Réglages de/ }).click()
+  await row.getByTestId('extension-icon-shown').click()
   await expect(chrome.locator(`button.ext-action[id="${actionId}"]`)).toHaveCount(0)
-  await item.getByRole('switch').click()
+  await expect(item).toHaveCount(0)
+  await row.getByTestId('extension-icon-shown').click()
   await expect(chrome.locator(`button.ext-action[id="${actionId}"]`)).toBeVisible()
 
-  // Move it first: first icon of the sidebar.
+  // Drag it first in the preview (with the keyboard): first icon of the bar.
   if (before.length > 1) {
-    while (!(await item.getByRole('button', { name: /^Monter/ }).isDisabled())) {
-      await item.getByRole('button', { name: /^Monter/ }).click()
-    }
+    const index = await page.getByTestId('extension-bar-item').evaluateAll((els, id) => els.findIndex((e) => e.getAttribute('data-extension-id') === id), actionId)
+    await item.getByRole('button').focus()
+    await page.keyboard.press('Space')
+    await expect(item).toHaveClass(/z-10/)
+    // dnd-kit listens to the arrows from the next task after the pick-up.
+    await page.waitForTimeout(100)
+    for (let i = 0; i < index; i++) await page.keyboard.press('ArrowLeft')
+    await expect(item).toHaveAttribute('style', /translate3d\(-[1-9]/)
+    // …and finds the icon under it on the next frame.
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Space')
     await expect(icons.first()).toHaveAttribute('id', actionId)
   }
 })

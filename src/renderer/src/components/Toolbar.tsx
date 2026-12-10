@@ -18,7 +18,6 @@ const api = window.zak
 export function Toolbar({ widevine }: { widevine: WidevineStatus | null }): JSX.Element {
   const tab = useBrowserStore(selectActiveTab)
   const sidebar = useBrowserStore((s) => s.sidebar)
-  const collapsed = sidebar?.layout.collapsed ?? false
   // Sidebar on the left: the page's right edge has the scroll gutter (10 px) next to it.
   // Whole pixels, like the page under it (App), so their edges line up exactly.
   const shape = sidebar?.layout.side === 'left' ? 'ml-[7px] mr-[8px] rounded-bl-[14px]' : 'mx-[7px] rounded-br-[14px]'
@@ -59,7 +58,7 @@ export function Toolbar({ widevine }: { widevine: WidevineStatus | null }): JSX.
         )}
       </div>
       <div data-testid="toolbar-actions" className="flex shrink-0 items-center gap-1.5 pr-2.5">
-        {sidebar && !isPrivateWindow && !collapsed && <ExtensionActions bar={sidebar.extensionBar} tools={sidebar.tools ?? []} />}
+        {sidebar && !isPrivateWindow && <ExtensionActions bar={sidebar.extensionBar} tools={sidebar.tools ?? []} />}
         <DownloadsButton />
       </div>
       {tab?.loading && (

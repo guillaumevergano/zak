@@ -1,11 +1,12 @@
 import '../lib/lang'
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { formatDuration, type RecordingInfo, type RecordingsPageState, type ShareQuota } from '@shared/recordings'
+import { formatDuration, quotaFull, tooLongFor, type RecordingInfo, type RecordingsPageState, type ShareQuota } from '@shared/recordings'
 import { callInternal } from './api'
 import '../styles.css'
 import { locale, t } from '@shared/i18n'
 import { ToolIcon } from '../tools/icons'
+import { SignInForm } from '../tools/SignInForm'
 import { Empty, IconButton, Note, Notice, PageHead, Pill, SectionHead, ToolButton, ToolPage } from '../tools/ui'
 
 const isMac = navigator.platform.startsWith('Mac')
@@ -94,7 +95,8 @@ function RecordingsPage(): JSX.Element {
 
       <Notice notice={notice} error={error} />
 
-      {state?.quota && <QuotaLine quota={state.quota} />}
+      {state?.quota && <AccountCard quota={state.quota} run={run} />}
+      {state?.quota?.account && <QuotaLine quota={state.quota} />}
 
       {state && state.recordings.length === 0 && (
         <Empty icon="clapperboard">
@@ -130,9 +132,75 @@ function RecordingsPage(): JSX.Element {
   )
 }
 
-/** « 2 / 5 vidéos partagées »: the free plan, and what to do once it is full. */
+/**
+ * The Zak account, needed to record and share: signed out, an e-mail then the code sent to it;
+ * signed in, the address, the plan and « Se déconnecter ».
+ */
+function AccountCard({ quota, run }: { quota: ShareQuota; run: Run }): JSX.Element {
+  const account = quota.account ?? null
+  const [open, setOpen] = useState(false)
+
+  if (account) {
+    const premium = account.plan === 'premium'
+    return (
+      <div data-testid="share-account" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+        <ToolIcon name="cloud" size={14} />
+        <span className="min-w-0 truncate">{t('Compte Zak : {email}', { email: account.email })}</span>
+        <span data-testid="share-plan" className={`rounded-full px-2 py-[2px] text-[11px] font-medium ${premium ? 'bg-iris text-iris-ink' : 'bg-field text-cream-sub'}`}>
+          {premium ? t('Premium') : t('Gratuit')}
+        </span>
+        <ToolButton kind="ghost" className="ml-auto" onClick={() => run(callInternal('recordings/signOut', null), t('Déconnecté'))}>
+          {t('Se déconnecter')}
+        </ToolButton>
+      </div>
+    )
+  }
+
+  if (!open) {
+    return (
+      <div data-testid="share-account" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+        <ToolIcon name="cloud" size={14} />
+        <span className="min-w-0 flex-1 text-cream-sub">{t('Connecte-toi à ton compte Zak pour enregistrer ton écran et partager tes vidéos.')}</span>
+        <ToolButton onClick={() => setOpen(true)} testId="account-sign-in">
+          {t('Se connecter')}
+        </ToolButton>
+      </div>
+    )
+  }
+
+  return (
+    <div data-testid="share-account" className="mb-2 flex flex-col gap-2.5 rounded-[9px] border border-cream-edge px-3.5 py-3 text-[12px]">
+      <span className="flex items-center gap-2 font-medium">
+        <ToolIcon name="cloud" size={14} />
+        {t('Se connecter à Zak')}
+      </span>
+      <SignInForm
+        sendCode={(email) => callInternal('recordings/sendCode', { email })}
+        signIn={(email, code) => callInternal('recordings/signIn', { email, code })}
+        onDone={() => {
+          setOpen(false)
+          run(Promise.resolve(), t('Connecté à ton compte Zak'))
+        }}
+        onCancel={() => setOpen(false)}
+      />
+    </div>
+  )
+}
+
+/** « 2 / 5 vidéos partagées »: the plan, and what to do once it is full. */
 function QuotaLine({ quota }: { quota: ShareQuota }): JSX.Element {
-  const full = quota.used >= quota.limit
+  if (quota.limit == null) {
+    return (
+      <div data-testid="share-quota" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
+        <span className="flex items-center gap-1.5">
+          <ToolIcon name="link" size={13} />
+          {quota.used === 1 ? t('1 vidéo partagée') : t('{count} vidéos partagées', { count: quota.used })}
+        </span>
+        <span className="text-cream-sub">{t('Premium : sans limite de nombre ni de durée.')}</span>
+      </div>
+    )
+  }
+  const full = quotaFull(quota)
   return (
     <div data-testid="share-quota" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[9px] border border-cream-edge px-3.5 py-[9px] text-[12px]">
       <span className="flex items-center gap-1.5">
@@ -142,7 +210,7 @@ function QuotaLine({ quota }: { quota: ShareQuota }): JSX.Element {
       <span className="text-cream-sub">
         {full
           ? t('C’est le maximum gratuit : arrête d’en partager une pour en partager une autre.')
-          : t('Gratuit, {minutes} min au plus par vidéo.', { minutes: Math.round(quota.maxSeconds / 60) })}
+          : t('Gratuit, {minutes} min au plus par vidéo.', { minutes: Math.round((quota.maxSeconds ?? 300) / 60) })}
       </span>
     </div>
   )
@@ -203,19 +271,27 @@ function ShareLine({ rec, run, quota }: { rec: RecordingInfo; run: Run; quota: S
     )
   }
   if (!rec.exists) return null
-  const tooLong = !!quota && rec.duration > quota.maxSeconds
-  const full = !!quota && quota.used >= quota.limit
+  // Sharing needs a Zak account (the card above signs in).
+  const signedOut = !!quota && !quota.account
+  const tooLong = !signedOut && tooLongFor(quota, rec.duration)
+  const full = !signedOut && quotaFull(quota)
   return (
     <div className="flex w-full flex-col items-start gap-1.5">
-      {share.state === 'error' && (
+      {/* The reason it can't be shared is said below: not twice. */}
+      {share.state === 'error' && !tooLong && !full && !signedOut && (
         <p className="m-0 text-[11px] text-pink-button dark:text-pink-soft" role="alert">
           {share.error}
         </p>
       )}
-      <ToolButton kind="primary" icon="link" disabled={tooLong || full} onClick={() => run(callInternal('recordings/share', { id: rec.id }))}>
-        {share.state === 'error' ? t('Réessayer') : t('Partager un lien')}
+      <ToolButton kind="primary" icon="link" disabled={tooLong || full || signedOut} onClick={() => run(callInternal('recordings/share', { id: rec.id }))}>
+        {share.state === 'error' && !tooLong && !full && !signedOut ? t('Réessayer') : t('Partager un lien')}
       </ToolButton>
-      {tooLong && <span className="text-[11px] text-cream-sub">{t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round(quota!.maxSeconds / 60) })}</span>}
+      {signedOut && <span className="text-[11px] text-cream-sub">{t('Connecte-toi à ton compte Zak pour partager une vidéo.')}</span>}
+      {tooLong && (
+        <span className="text-[11px] text-cream-sub">
+          {t('Une vidéo partagée dure {minutes} min au plus.', { minutes: Math.round((quota?.maxSeconds ?? 300) / 60) })}
+        </span>
+      )}
       {!tooLong && full && <span className="text-[11px] text-cream-sub">{t('Arrête de partager une autre vidéo pour partager celle-ci.')}</span>}
     </div>
   )

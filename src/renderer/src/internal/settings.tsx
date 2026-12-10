@@ -1,5 +1,5 @@
 import '../lib/lang'
-import { useCallback, StrictMode, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import { StrictMode, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
   AgentId,
@@ -18,17 +18,13 @@ import type {
   ProfileInfo,
   SidebarLayout
 } from '@shared/types'
-import { orderExtensions, toolBarId } from '@shared/extensionBar'
-import { toolActions, type ToolAction } from '@shared/tools'
-import { ActionIcon } from '../tools/signature'
 import { APPEARANCE_PAGE_URL, PASSWORDS_PAGE_URL } from '@shared/ipc'
 import { ExtensionsPanel } from './ExtensionsPanel'
 import { permissionLabel } from '../lib/permissions'
 import { SEARCH_ENGINES, type SearchEngine } from '@shared/url'
 import { callInternal } from './api'
+import { useBrowserImport } from './browserImport'
 import { SmallButton, Toggle } from './ui'
-import { CustomIcon } from '../components/CustomIcon'
-import { IconPicker } from './IconPicker'
 import '../styles.css'
 import { LANGUAGES, LANG_CODES, plural, t } from '@shared/i18n'
 
@@ -253,7 +249,6 @@ function SettingsPage(): JSX.Element {
             .then((saved) => update({ extensionBar: saved }))
             .catch(fail)
         }}
-        onError={fail}
       />
 
       <Section id="newtab" title={t('Nouvel onglet')}>
@@ -527,61 +522,9 @@ function Section(props: { id: string; title: string; nav?: string; intro?: strin
   )
 }
 
-/** A line of the list: a Chrome extension, or one of Zak's tools (`zak:<tool>`). */
-interface BarItem {
-  id: string
-  name: string
-  icon: string | null
-  /** One of Zak's tools: its own drawing. */
-  action: ToolAction | null
-}
-
-const TOOL_NAMES: Record<ToolAction, () => string> = {
-  screenshot: () => t('Capture d’écran'),
-  record: () => t('Enregistrement de l’écran'),
-  translate: () => t('Traduction'),
-  colors: () => t('Pipette'),
-  brand: () => t('Charte graphique')
-}
-
-const toolItem = (action: ToolAction): BarItem => ({ id: toolBarId(action), name: TOOL_NAMES[action](), icon: null, action })
-
-/** Which extension icons the sidebar shows, and in what order (top of the sidebar, left to right). */
-function ExtensionBar(props: {
-  bar: ExtensionBarSettings
-  onChange: (bar: ExtensionBarSettings) => void
-  onError: (err: unknown) => void
-}): JSX.Element {
-  const [extensions, setExtensions] = useState<BarItem[] | null>(null)
-  const { onError } = props
-  // The panel above switched a tool or an extension on or off: the list of icons follows.
-  const [version, setVersion] = useState(0)
-  const changed = useCallback(() => setVersion((v) => v + 1), [])
-
-  useEffect(() => {
-    callInternal('settings/listExtensions', null)
-      .then(({ tools, extensions: list }) =>
-        setExtensions([
-          ...toolActions(tools).map((action) => toolItem(action)),
-          ...list.filter((e) => e.enabled).map((e) => ({ id: e.id, name: e.name, icon: e.icon, action: null }))
-        ])
-      )
-      .catch(onError)
-    // When the page opens, then whenever the panel changes something.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
-
-  const ordered = extensions ? orderExtensions(extensions, props.bar) : []
-  const ids = ordered.map((e) => e.id)
-
-  const move = (index: number, delta: number): void => {
-    const next = [...ids]
-    const [id] = next.splice(index, 1)
-    next.splice(index + delta, 0, id!)
-    props.onChange({ ...props.bar, order: next })
-  }
-  const [editing, setEditing] = useState<string | null>(null)
-  // Opened at this section (the Extensions menu, a request of an agent, « Organiser la barre »).
+/** Réglages → Extensions: the panel, sidebar icons included (their order at its head). */
+function ExtensionBar(props: { bar: ExtensionBarSettings; onChange: (bar: ExtensionBarSettings) => void }): JSX.Element {
+  // Opened at this section (the Extensions menu, a request of an agent, the icons' order).
   useEffect(() => {
     const show = (): void => {
       if (location.hash === '#extensions' || location.hash === '#extension-bar') setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 50)
@@ -590,101 +533,12 @@ function ExtensionBar(props: {
     window.addEventListener('hashchange', show)
     return () => window.removeEventListener('hashchange', show)
   }, [])
-  const setIcon = (id: string, icon: string | null): void => {
-    const { [id]: _previous, ...icons } = props.bar.icons
-    props.onChange({ ...props.bar, icons: icon ? { ...icons, [id]: icon } : icons })
-  }
-  const setShown = (id: string, shown: boolean): void => {
-    const hidden = props.bar.hidden.filter((h) => h !== id)
-    props.onChange({ ...props.bar, order: ids, hidden: shown ? hidden : [...hidden, id] })
-  }
 
   return (
     <Section id="extensions" title={t('Extensions')}>
-      {/* Everything about extensions in one place: Zak's tools, Chrome extensions, made-to-measure ones… */}
-      <ExtensionsPanel embedded bar={props.bar} onBar={props.onChange} onChange={changed} />
-
-      {/* …then which icons the sidebar shows, and in what order. */}
-      <h3 id="extension-bar" className="m-0 mt-8 scroll-mt-16 text-[14px] font-bold text-title min-[900px]:scroll-mt-6">
-        {t('Extensions dans la barre latérale')}
-      </h3>
-      <p className="m-0 mt-1 mb-2 text-[13px] text-sub">
-        {t("Choisis les icônes d'extensions affichées en haut de la barre latérale, et leur ordre (de gauche à droite). Clique sur une icône pour la remplacer par un emoji ou une image.")}
-      </p>
-      {extensions && extensions.length === 0 && <p className="m-0 border-t border-violet/10 py-3 text-[13px] text-sub">{t('Aucune extension active.')}</p>}
-      <ol className="m-0 flex list-none flex-col p-0" data-testid="extension-bar-list">
-        {ordered.map((ext, index) => {
-          const shown = !props.bar.hidden.includes(ext.id)
-          const custom = props.bar.icons[ext.id]
-          const own = ext.action ? (
-            <ActionIcon action={ext.action} size={22} />
-          ) : ext.icon ? (
-            <img src={ext.icon} alt="" className="size-5 rounded" />
-          ) : (
-            <span className="size-5 rounded bg-cream-edge" />
-          )
-          return (
-            <li
-              key={ext.id}
-              data-testid="extension-bar-item"
-              data-extension-id={ext.id}
-              className="flex flex-col gap-2 border-t border-violet/10 py-2.5"
-            >
-              <div className="flex items-center gap-3">
-                {/* Click: another icon (an emoji or an image), as for favorites. */}
-                <button
-                  type="button"
-                  data-testid="extension-bar-icon"
-                  title={t('Changer l’icône de {name}', { name: ext.name })}
-                  aria-label={t('Changer l’icône de {name}', { name: ext.name })}
-                  aria-expanded={editing === ext.id}
-                  onClick={() => setEditing(editing === ext.id ? null : ext.id)}
-                  className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-[8px] border hover:border-violet/40 ${
-                    editing === ext.id ? 'border-violet/60' : 'border-transparent'
-                  } ${shown ? '' : 'opacity-40'}`}
-                >
-                  {custom ? <CustomIcon icon={custom} size={20} /> : own}
-                </button>
-                <span className={`min-w-0 flex-1 truncate text-[13.5px] font-semibold ${shown ? 'text-ink' : 'text-sub'}`}>
-                  {ext.name}
-                </span>
-                <div className="flex shrink-0 gap-1">
-                  <ArrowButton label={t('Monter {name}', { name: ext.name })} disabled={index === 0} onClick={() => move(index, -1)}>
-                    ↑
-                  </ArrowButton>
-                  <ArrowButton
-                    label={t('Descendre {name}', { name: ext.name })}
-                    disabled={index === ordered.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    ↓
-                  </ArrowButton>
-              </div>
-              <Toggle label={t('Afficher {name} dans la barre latérale', { name: ext.name })} on={shown} onChange={(on) => setShown(ext.id, on)} />
-              </div>
-              {editing === ext.id && (
-                <IconPicker icon={custom} onIcon={(icon) => setIcon(ext.id, icon)} name={ext.name} fallback={own} className="pl-10" />
-              )}
-            </li>
-          )
-        })}
-      </ol>
+      {/* Everything about extensions in one place: the icons' order, Zak's tools, Chrome extensions, made-to-measure ones. */}
+      <ExtensionsPanel embedded bar={props.bar} onBar={props.onChange} />
     </Section>
-  )
-}
-
-function ArrowButton(props: { label: string; disabled: boolean; onClick: () => void; children: ReactNode }): JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      title={props.label}
-      disabled={props.disabled}
-      onClick={props.onClick}
-      className="grid size-7 cursor-pointer place-items-center rounded-[8px] border border-cream-edge bg-cream-2 text-[13px] text-violet hover:border-violet/40 disabled:cursor-default disabled:opacity-35 disabled:hover:border-cream-edge"
-    >
-      {props.children}
-    </button>
   )
 }
 
@@ -718,21 +572,18 @@ function ImportBookmarks({ onError }: { onError: (err: unknown) => void }): JSX.
   )
 }
 
-/** Favorites and history of Chrome, Edge, Brave, Arc… read from their profile on this computer. */
+/** Favorites and history of Chrome, Edge, Brave, Arc… read from their profile on this computer, on « Importer » only. */
 function ImportFromBrowser({ onError }: { onError: (err: unknown) => void }): JSX.Element | null {
   const [sources, setSources] = useState<ImportSource[] | null>(null)
-  const [profile, setProfile] = useState('')
   const [bookmarks, setBookmarks] = useState(true)
   const [withHistory, setWithHistory] = useState(true)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<string | null>(null)
+  const pick = useBrowserImport(sources ?? [], (browser) => callInternal('settings/importProfiles', { browser }))
 
   useEffect(() => {
     callInternal('settings/importSources', null)
-      .then((found) => {
-        setSources(found)
-        setProfile(found[0]?.profiles[0]?.path ?? '')
-      })
+      .then(setSources)
       .catch(() => setSources([]))
   }, [])
 
@@ -740,8 +591,11 @@ function ImportFromBrowser({ onError }: { onError: (err: unknown) => void }): JS
   const run = (): void => {
     setBusy(true)
     setResult(null)
-    callInternal('settings/importFrom', { profile, bookmarks, history: withHistory })
+    pick
+      .resolve()
+      .then((profile) => (profile ? callInternal('settings/importFrom', { profile, bookmarks, history: withHistory }) : null))
       .then((r) => {
+        if (!r) return
         const parts = [
           bookmarks && plural(r.favorites, '{n} favori', '{n} favoris'),
           bookmarks && r.folders > 0 && plural(r.folders, '{n} dossier', '{n} dossiers'),
@@ -752,24 +606,37 @@ function ImportFromBrowser({ onError }: { onError: (err: unknown) => void }): JS
       .catch(onError)
       .finally(() => setBusy(false))
   }
+  const detail = pick.blocked ? (
+    <>
+      {t('macOS a empêché Zak de lire les données de ce navigateur. Autorisez Zak dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers, puis réessayez.')}{' '}
+      <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-violet underline" onClick={() => void callInternal('settings/openFilesPrivacy', null)}>
+        {t('Ouvrir les Réglages Système')}
+      </button>
+    </>
+  ) : pick.empty ? (
+    t('Rien à importer depuis ce navigateur.')
+  ) : (
+    result ?? t("Lu directement sur cet ordinateur. Les mots de passe s'importent depuis un fichier CSV (section Mots de passe ci-dessous).")
+  )
   return (
-    <Row
-      title={t('Importer depuis un autre navigateur')}
-      detail={
-        result ??
-        t("Lu directement sur cet ordinateur. Les mots de passe s'importent depuis un fichier CSV (section Mots de passe ci-dessous).")
-      }
-    >
+    <Row title={t('Importer depuis un autre navigateur')} detail={detail}>
       <div className="flex flex-col items-end gap-2">
-        <select aria-label={t('Navigateur à importer')} className={selectClass} value={profile} onChange={(e) => setProfile(e.target.value)}>
-          {sources.map((s) =>
-            s.profiles.map((p) => (
-              <option key={p.path} value={p.path}>
-                {s.profiles.length > 1 ? `${s.browser} — ${p.name}` : s.browser}
-              </option>
-            ))
-          )}
+        <select aria-label={t('Navigateur à importer')} className={selectClass} value={pick.browser} onChange={(e) => pick.setBrowser(e.target.value)}>
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.browser}
+            </option>
+          ))}
         </select>
+        {pick.profiles && pick.profiles.length > 1 && (
+          <select aria-label={t('Profil à importer')} className={selectClass} value={pick.profile} onChange={(e) => pick.setProfile(e.target.value)}>
+            {pick.profiles.map((p) => (
+              <option key={p.path} value={p.path}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <div className="flex items-center gap-3 text-[13px] text-ink">
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={bookmarks} onChange={(e) => setBookmarks(e.target.checked)} /> {t('Favoris')}
@@ -1289,7 +1156,7 @@ const HEADLINE_SOURCES: [NewtabHeadlineSource, string][] = [
   ['wikipedia', t('Le saviez-vous ?')]
 ]
 
-function Row(props: { title: string; detail?: string; children: ReactNode }): JSX.Element {
+function Row(props: { title: string; detail?: ReactNode; children: ReactNode }): JSX.Element {
   return (
     <div className="flex items-center gap-4 border-t border-violet/10 py-3">
       <div className="min-w-0 flex-1">

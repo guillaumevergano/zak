@@ -13,6 +13,8 @@ test('a recording with the camera bubble is saved as a video, and one can throw 
   const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-record-'))
   const downloads = mkdtempSync(join(tmpdir(), 'zak-e2e-record-downloads-'))
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ general: { downloadDir: downloads } }))
+  // Recording needs a Zak account: signed in already (the account last known, recordings.spec signs in).
+  writeFileSync(join(profile, 'share-account.json'), JSON.stringify({ email: 'me@example.com', plan: 'free' }))
   const videos = (): string[] => readdirSync(downloads).filter((f) => /\.(mp4|webm)$/.test(f))
 
   const { server, origin } = await serve((_req, res) => {

@@ -2,9 +2,10 @@ import '../lib/lang'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ExtensionBarSettings, ExtensionInfo, OwnExtensionRequest } from '@shared/types'
 import { barToolOf, toolBarId } from '@shared/extensionBar'
+import { BarPreview, type BarItem } from './BarPreview'
 import { COLORS_PAGE_URL, RECORDINGS_PAGE_URL, SETTINGS_PAGE_URL, type InternalApiRoutes } from '@shared/ipc'
 import { COLOR_FORMATS, type ColorFormat } from '@shared/colors'
-import { cookieHosts, languageMenu, languageName, type CookieAction, type ToolsSettings, type ZakToolId } from '@shared/tools'
+import { cookieHosts, enabledTools, languageMenu, languageName, toolActions, type CookieAction, type ToolAction, type ToolsSettings, type ZakToolId } from '@shared/tools'
 import { ActionIcon, SignatureIcon } from '../tools/signature'
 import { callInternal } from './api'
 import { CustomIcon } from '../components/CustomIcon'
@@ -29,6 +30,7 @@ export function ExtensionsPanel(props: {
   onChange?: () => void
 }): JSX.Element {
   const [extensions, setExtensions] = useState<ExtensionInfo[] | null>(null)
+  const [tools, setRawTools] = useState<ToolsSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ownBar, setBar] = useState<ExtensionBarSettings | null>(null)
   const [requests, setRequests] = useState<OwnExtensionRequest[]>([])
@@ -59,9 +61,15 @@ export function ExtensionsPanel(props: {
       }
     }
 
+  const setTools = (next: ToolsSettings): void => {
+    setRawTools(next)
+    onChange?.()
+  }
+
   const refresh = useCallback(() => {
     // The icons can also be picked on zak://settings meanwhile.
     void callInternal('extensions/bar', null).then(setBar)
+    void callInternal('extensions/tools', null).then(setRawTools)
     callInternal('extensions/list', null)
       .then((list) => {
         setExtensions(list)
@@ -134,7 +142,9 @@ export function ExtensionsPanel(props: {
         />
       ))}
 
-      <ZakTools icon={icon} embedded={props.embedded} onChange={onChange} />
+      {bar && tools && extensions && <BarPreview items={barItems(tools, extensions)} bar={bar} onChange={saveBar} />}
+
+      {tools && <ZakTools tools={tools} setTools={setTools} icon={icon} />}
 
       <SectionHead
         title={
@@ -402,17 +412,30 @@ function ExtensionRow(props: { ext: ExtensionInfo; run: (action: Promise<unknown
   )
 }
 
+const BAR_TOOL_NAMES: Record<ToolAction, () => string> = {
+  screenshot: () => t('Capture d’écran'),
+  record: () => t('Enregistrement de l’écran'),
+  translate: () => t('Traduction'),
+  colors: () => t('Pipette'),
+  brand: () => t('Charte graphique')
+}
+
+/** What can be in the bar: the icons of the tools switched on, then the Chrome extensions switched on. */
+function barItems(tools: ToolsSettings, extensions: ExtensionInfo[]): BarItem[] {
+  return [
+    ...toolActions(enabledTools(tools)).map((action) => ({ id: toolBarId(action), name: BAR_TOOL_NAMES[action](), own: <ActionIcon action={action} size={22} /> })),
+    ...extensions
+      .filter((e) => e.enabled)
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        own: e.icon ? <img src={e.icon} alt="" className="size-5" /> : <span className="text-[13px] font-medium text-iris-text">{e.name.charAt(0)}</span>
+      }))
+  ]
+}
+
 /** Zak's own tools (CLAUDE.md §6.8): built in, on or off; off, nothing of them is left. */
-function ZakTools({ icon, embedded, onChange }: { icon: (id: string) => IconChoice | null; embedded?: boolean; onChange?: () => void }): JSX.Element | null {
-  const [tools, setRawTools] = useState<ToolsSettings | null>(null)
-  const setTools = (next: ToolsSettings): void => {
-    setRawTools(next)
-    onChange?.()
-  }
-  useEffect(() => {
-    void callInternal('extensions/tools', null).then(setRawTools)
-  }, [])
-  if (!tools) return null
+function ZakTools({ tools, setTools, icon }: { tools: ToolsSettings; setTools: (next: ToolsSettings) => void; icon: (id: string) => IconChoice | null }): JSX.Element {
   const lang = getLang()
   const { translate, screenshot, record, colors, cookies } = tools
   const setCookies = (patch: InternalApiRoutes['extensions/setCookies']['body']): void =>
@@ -431,15 +454,7 @@ function ZakTools({ icon, embedded, onChange }: { icon: (id: string) => IconChoi
             {t('Outils Zak')} <Pill>5</Pill>
           </>
         }
-      >
-        <a
-          href={embedded ? '#extension-bar' : `${SETTINGS_PAGE_URL}#extension-bar`}
-          className="inline-flex min-h-[34px] items-center gap-[7px] rounded-lg px-3 py-2 text-[12px] leading-tight font-medium text-cream-sub no-underline hover:bg-raised"
-        >
-          <ToolIcon name="sliders-horizontal" size={15} />
-          {t('Organiser la barre')}
-        </a>
-      </SectionHead>
+      />
       <ul className="m-0 flex list-none flex-col p-0" aria-label={t('Outils Zak')}>
         <ToolRow
           id="screenshot"

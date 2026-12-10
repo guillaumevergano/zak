@@ -1,8 +1,8 @@
 import { existsSync, statSync } from 'node:fs'
 import { clipboard, nativeImage, shell } from 'electron'
 import { t } from '@shared/i18n'
-import { RECORDINGS_PAGE_URL } from '@shared/ipc'
-import { NO_SHARE, type RecordingInfo, type RecordingShare, type RecordingsPageState } from '@shared/recordings'
+import { ACCOUNT_PAGE_URL, RECORDINGS_PAGE_URL } from '@shared/ipc'
+import { NO_SHARE, type RecordingInfo, type RecordingShare, type RecordingsPageState, type ShareAccount } from '@shared/recordings'
 import type { ZakShare } from '../share/ZakShare'
 import type { RecordingRow, RecordingsStore } from '../store/recordings'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
@@ -45,24 +45,53 @@ export class Recordings {
     }
   }
 
-  /** The page, with the views of the shared ones read again (and those gone from the service forgotten). */
+  /**
+   * The page, with the views of the shared ones read again, and those no longer shared at all
+   * forgotten (a video of the account, after signing out, is still shared: it keeps its link).
+   */
   async page(): Promise<RecordingsPageState> {
     const rows = this.store.list()
     const shared = rows.filter((row) => row.shareId)
     let quota = null
     if (shared.length) {
-      const remote = await this.sharing.videos()
+      const remote = await this.sharing.videos(shared.map((row) => row.shareId!))
       if (remote) {
         quota = remote.quota
         const views = new Map(remote.videos.map((video) => [video.id, video.views]))
+        const gone = remote.gone ? new Set(remote.gone) : null
         for (const row of shared) {
           const count = views.get(row.shareId!)
-          if (count === undefined) this.store.setShared(row.id, null, null)
-          else if (count !== row.shareViews) this.store.setViews(row.id, count)
+          if (count !== undefined) {
+            if (count !== row.shareViews) this.store.setViews(row.id, count)
+          } else if (gone ? gone.has(row.shareId!) : true) this.store.setShared(row.id, null, null)
         }
       }
     } else quota = await this.sharing.quota()
     return { recordings: this.store.list().map((row) => this.info(row)), quota }
+  }
+
+  /** The Zak account this installation is signed in to (needed to record and share), or null. */
+  account(): Promise<ShareAccount | null> {
+    return this.sharing.account()
+  }
+
+  /** Signed in, as far as this computer knows (no network). */
+  signedIn(): boolean {
+    return this.sharing.knownAccount() !== null
+  }
+
+  /** Sends a sign-in code to the address. */
+  async sendCode(email: string): Promise<void> {
+    await this.sharing.sendCode(email.trim())
+  }
+
+  /** Signs in with the code received; this computer's shared videos go to the account. */
+  async signIn(email: string, code: string): Promise<ShareAccount | null> {
+    return (await this.sharing.verify(email.trim(), code)).account ?? null
+  }
+
+  async signOut(): Promise<void> {
+    await this.sharing.signOut()
   }
 
   /** Shares a recording by a link, copied once uploaded. Already shared: the link is copied again. */
@@ -135,6 +164,17 @@ export class Recordings {
 
   openPage(handle: BrowserWindowHandle): void {
     handle.tabs.create(RECORDINGS_PAGE_URL)
+  }
+
+  /**
+   * zak://account, to sign in before recording: a tab of its own, not the panel over the page,
+   * which closes as soon as the user switches tabs to read the code in their e-mails. The tab
+   * already open is brought back, with what was typed in it.
+   */
+  openAccount(handle: BrowserWindowHandle): void {
+    const open = handle.tabs.webContentsList().find((wc) => wc.getURL().startsWith(ACCOUNT_PAGE_URL))
+    if (open) handle.tabs.activate(open.id)
+    else handle.tabs.create(ACCOUNT_PAGE_URL)
   }
 
   private publish(id: string, share: RecordingShare): void {

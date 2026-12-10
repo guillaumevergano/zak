@@ -32,6 +32,8 @@ export function fakeChromeHome(platform: 'darwin' | 'win32' = 'darwin'): string 
     platform === 'darwin' ? join(home, 'Library', 'Application Support', 'Google', 'Chrome') : join(home, 'Google', 'Chrome', 'User Data')
   const profile = join(userData, 'Default')
   mkdirSync(profile, { recursive: true })
+  // macOS: a browser is found by its app (its data is read only on « Importer »).
+  if (platform === 'darwin') mkdirSync(join(home, 'Applications', 'Google Chrome.app'), { recursive: true })
   writeFileSync(join(userData, 'Local State'), JSON.stringify({ profile: { info_cache: { Default: { name: 'Personne 1' } } } }))
   writeFileSync(join(profile, 'Bookmarks'), BOOKMARKS)
   const db = new Database(join(profile, 'History'))

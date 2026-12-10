@@ -203,4 +203,10 @@ export const EN_MAIN: Record<string, string> = {
   'Le partage n’a pas marché. Réessaie dans un moment.': 'Sharing didn’t work. Try again in a moment.',
   'Impossible de joindre hellozak.com. Vérifie ta connexion.': 'Can’t reach hellozak.com. Check your connection.',
   'Le fichier n’est plus là.': 'The file is no longer there.',
+  'Cette adresse e-mail ne semble pas valide.': 'This e-mail address doesn’t look valid.',
+  'Un code vient de partir. Attends quelques secondes avant d’en demander un autre.': 'A code was just sent. Wait a few seconds before asking for another one.',
+  'Trop de codes demandés. Réessaie dans une heure.': 'Too many codes requested. Try again in an hour.',
+  'L’e-mail n’a pas pu partir. Réessaie dans un moment.': 'The e-mail couldn’t be sent. Try again in a moment.',
+  'Ce code n’est pas le bon.': 'That code isn’t right.',
+  'Ce code a expiré. Demandes-en un nouveau.': 'This code has expired. Ask for a new one.',
 }

@@ -7,6 +7,7 @@ import { LANGUAGES, LANG_CODES, plural, t } from '@shared/i18n'
 import logo from '../assets/brand/zak-logo-color.svg'
 import logoReverse from '../assets/brand/zak-logo-reverse.svg'
 import { callInternal } from './api'
+import { useBrowserImport } from './browserImport'
 import '../styles.css'
 
 type State = { sources: ImportSource[]; defaultBrowser: DefaultBrowserStatus; language: GeneralSettings['language'] }
@@ -22,26 +23,27 @@ const secondary = `${buttonClass} border border-cream-edge bg-cream-2 text-cream
  */
 function WelcomePage(): JSX.Element {
   const [state, setState] = useState<State | null>(null)
-  const [profile, setProfile] = useState('')
   const [imported, setImported] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [languageChanged, setLanguageChanged] = useState(false)
 
+  const pick = useBrowserImport(state?.sources ?? [], (browser) => callInternal('welcome/importProfiles', { browser }))
+
   useEffect(() => {
     document.title = t('Bienvenue dans Zak')
     callInternal('welcome/state', null)
-      .then((s) => {
-        setState(s)
-        setProfile(s.sources[0]?.profiles[0]?.path ?? '')
-      })
+      .then(setState)
       .catch((err: unknown) => setError(String(err)))
   }, [])
 
   const importNow = (): void => {
     setBusy(true)
-    callInternal('welcome/importFrom', { profile })
-      .then((r) => setImported(t('{favorites} et {pages} importés.', { favorites: plural(r.favorites, '{n} favori', '{n} favoris'), pages: plural(r.pages, '{n} page d’historique', '{n} pages d’historique') })))
+    setError(null)
+    pick
+      .resolve()
+      .then((profile) => (profile ? callInternal('welcome/importFrom', { profile }) : null))
+      .then((r) => r && setImported(t('{favorites} et {pages} importés.', { favorites: plural(r.favorites, '{n} favori', '{n} favoris'), pages: plural(r.pages, '{n} page d’historique', '{n} pages d’historique') })))
       .catch((err: unknown) => setError(String(err)))
       .finally(() => setBusy(false))
   }
@@ -79,23 +81,44 @@ function WelcomePage(): JSX.Element {
             <div className="flex flex-wrap items-center gap-3">
               <select
                 aria-label={t('Navigateur à importer')}
-                value={profile}
-                onChange={(e) => setProfile(e.target.value)}
+                value={pick.browser}
+                onChange={(e) => pick.setBrowser(e.target.value)}
                 className="h-10 max-w-[320px] rounded-[12px] border border-cream-edge bg-cream-2 px-3 text-[14px] text-cream-ink"
               >
-                {state.sources.map((s) =>
-                  s.profiles.map((p) => (
-                    <option key={p.path} value={p.path}>
-                      {s.profiles.length > 1 ? `${s.browser} — ${p.name}` : s.browser}
-                    </option>
-                  ))
-                )}
+                {state.sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.browser}
+                  </option>
+                ))}
               </select>
+              {pick.profiles && pick.profiles.length > 1 && (
+                <select
+                  aria-label={t('Profil à importer')}
+                  value={pick.profile}
+                  onChange={(e) => pick.setProfile(e.target.value)}
+                  className="h-10 max-w-[240px] rounded-[12px] border border-cream-edge bg-cream-2 px-3 text-[14px] text-cream-ink"
+                >
+                  {pick.profiles.map((p) => (
+                    <option key={p.path} value={p.path}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="button" className={secondary} disabled={busy} onClick={importNow}>
                 {busy ? t('Import…') : t('Importer')}
               </button>
             </div>
           )}
+          {pick.blocked && (
+            <p role="alert" className="m-0 flex flex-wrap items-center gap-3 text-[13px] text-cream-ink">
+              {t('macOS a empêché Zak de lire les données de ce navigateur. Autorisez Zak dans Réglages Système → Confidentialité et sécurité → Fichiers et dossiers, puis réessayez.')}
+              <button type="button" className={secondary} onClick={() => void callInternal('welcome/openFilesPrivacy', null)}>
+                {t('Ouvrir les Réglages Système')}
+              </button>
+            </p>
+          )}
+          {pick.empty && <p className="m-0 text-[13px] text-cream-sub">{t('Rien à importer depuis ce navigateur.')}</p>}
           <p className="m-0 text-[12.5px] text-cream-dim">
             {t('Vos mots de passe s’importent depuis un fichier CSV, dans Réglages → Mots de passe.')}
           </p>

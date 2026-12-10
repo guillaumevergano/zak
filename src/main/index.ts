@@ -24,14 +24,14 @@ import { PipController } from './pip/PipController'
 import { MiniPlayer } from './pip/MiniPlayer'
 import { enableAdBlocker } from './adblock/AdBlocker'
 import { SafeBrowsing, leaveDangerousPage } from './safety/SafeBrowsing'
-import { detectBrowsers, readChromiumBookmarks, readChromiumHistory } from './import/chromium'
+import { detectBrowsers, isProfileOf, listProfiles, readChromiumBookmarks, readChromiumHistory, type InstalledBrowser } from './import/chromium'
 import { PasswordStore } from './passwords/PasswordStore'
 import { startCrashReporter } from './support/report'
 import { DEFAULT_PROFILE_ID, Profiles } from './profiles/Profiles'
 import { PasswordManager } from './passwords/PasswordManager'
 import { Headlines } from './newtab/headlines'
 import { keychainCipher, keychainIsSafe, passwordRoutes } from './passwords/routes'
-import type { ImportSource } from '@shared/types'
+import type { ImportProfiles } from '@shared/types'
 
 /** Where the AI agents keep their configuration (ZAK_AGENTS_HOME: a fake home for the e2e tests). */
 function agentPaths(): AgentPaths {
@@ -49,11 +49,28 @@ function shouldWelcome(settings: SettingsStore): boolean {
   return !settings.isOnboarded()
 }
 
-/** Chromium browsers to import from (ZAK_IMPORT_HOME: a fake home folder for the e2e tests). */
-function importSources(): ImportSource[] {
-  const home = process.env['ZAK_IMPORT_HOME'] ?? app.getPath('home')
-  const localAppData = process.env['ZAK_IMPORT_HOME'] ?? process.env['LOCALAPPDATA']
-  return detectBrowsers({ platform: process.platform, home, localAppData }).map((b) => ({ browser: b.name, profiles: b.profiles }))
+/**
+ * Chromium browsers to import from, found without reading their data (ZAK_IMPORT_HOME: a fake
+ * home folder for the e2e tests, its Applications folder only).
+ */
+function importBrowsers(): InstalledBrowser[] {
+  const fakeHome = process.env['ZAK_IMPORT_HOME']
+  const home = fakeHome ?? app.getPath('home')
+  const localAppData = fakeHome ?? process.env['LOCALAPPDATA']
+  return detectBrowsers({ platform: process.platform, home, localAppData, appDirs: fakeHome ? [join(fakeHome, 'Applications')] : undefined })
+}
+
+/** A browser's profiles, read on the user's click. */
+function importProfiles(browserId: string): ImportProfiles {
+  const browser = importBrowsers().find((b) => b.id === browserId)
+  if (!browser) throw new Error(t('Profil inconnu'))
+  return listProfiles(browser.userData)
+}
+
+/** Privacy & Security → Files & Folders, where Zak can be let read the other browsers' data. */
+function openFilesPrivacy(): null {
+  if (process.platform === 'darwin') void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders')
+  return null
 }
 import { installAppMenu } from './menu/AppMenu'
 import { showSplash } from './windows/Splash'
@@ -70,6 +87,7 @@ import { enterQuietMode } from './windows/quietMode'
 import { fetchSiteIcon } from './sidebar/siteIcon'
 import { HttpAuth } from './auth/HttpAuth'
 import { reloadPage, TabManager } from './tabs/TabManager'
+import { twoFingerSwipeEnabled } from './tabs/swipeSetting'
 import { toUrl } from '@shared/url'
 import { SiteColorScheme } from './tabs/colorScheme'
 import { CookieTool } from './tools/CookieTool'
@@ -216,9 +234,9 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('tabs:getState', (e) => tabsOf(e).getState())
   handle('widevine:getStatus', () => widevine)
 
-  handle('sidebar:getState', () => sidebar.state())
-  handle('sidebar:setLayout', (_e, layout) => {
-    sidebar.setLayout(layout)
+  handle('sidebar:getState', (e) => sidebar.state(windowOf(e)))
+  handle('sidebar:setLayout', (e, layout) => {
+    sidebar.setLayout(layout, windowOf(e))
   })
   handle('favorites:add', (_e, input) => sidebar.change(() => favorites.addFavorite(input, undefined, input.row)))
   handle('favorites:addFromTab', (e, tabId, folderId, index, row) => sidebar.addFromTab(windowOf(e), tabId, folderId, index, row))
@@ -263,6 +281,12 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('record:access', (_e, ask) => recordTool.access(ask))
   handle('record:openPrivacy', (_e, kind) => recordTool.openPrivacy(kind))
   handle('record:settings', () => recordTool.settingsNow())
+  handle('record:account', () => recordings.account())
+  handle('record:openAccount', (e) => {
+    const handle = windowOf(e)
+    handle.overlay.close()
+    recordings.openAccount(handle)
+  })
   handle('record:start', (e, request) => recordTool.begin(windowOf(e), request))
   // The recorder's own windows (not browser windows): each call checks its sender.
   handle('record:setup', (e) => recordTool.setup(e.sender))
@@ -361,6 +385,9 @@ app.whenReady().then(async () => {
   // one chosen in Réglages), whatever Zak's theme (tabs/colorScheme.ts).
   const siteScheme = new SiteColorScheme(() => settings.getGeneral().sitesTheme)
   TabManager.colorScheme = siteScheme
+  // Before the first window: its first page gets the swipe too (a few ms).
+  // ZAK_SWIPE: 1 / 0 forces it on / off (e2e tests).
+  TabManager.swipeNavigation = process.env['ZAK_SWIPE'] === '1' || ((await twoFingerSwipeEnabled()) && process.env['ZAK_SWIPE'] !== '0')
   // Cookie banners answered by Zak (§6.8), in every tab.
   const cookieTool = new CookieTool(() => settings.getTools().cookies)
   TabManager.cookies = cookieTool
@@ -532,8 +559,8 @@ app.whenReady().then(async () => {
   const extensions = new ExtensionsHost(browsingSession, windows, settings)
   await extensions.init()
   const importProfile = (profile: string, bookmarks: boolean, withHistory: boolean) => {
-    // Only a profile found by importSources: the page cannot make main read any folder.
-    if (!importSources().some((s) => s.profiles.some((p) => p.path === profile))) throw new Error(t('Profil inconnu'))
+    // Only a profile folder of an installed browser: the page cannot make main read any folder.
+    if (!importBrowsers().some((b) => isProfileOf(profile, b.userData))) throw new Error(t('Profil inconnu'))
     const parsed = bookmarks ? readChromiumBookmarks(profile) : null
     const added = parsed ? sidebar.importParsed(parsed) : { favorites: 0, folders: 0 }
     const pages = withHistory ? history.importVisits(readChromiumHistory(profile)) : 0
@@ -689,20 +716,25 @@ app.whenReady().then(async () => {
       openProfile(id)
       return null
     },
-    'settings/importSources': () => importSources(),
+    'settings/importSources': () => importBrowsers().map((b) => ({ id: b.id, browser: b.name })),
+    'settings/importProfiles': ({ browser }) => importProfiles(browser),
+    'settings/openFilesPrivacy': () => openFilesPrivacy(),
     'settings/importFrom': ({ profile, bookmarks, history: withHistory }) => importProfile(profile, bookmarks, withHistory),
     'welcome/state': () => ({
-      sources: importSources(),
+      sources: importBrowsers().map((b) => ({ id: b.id, browser: b.name })),
       defaultBrowser: defaultBrowserStatus(),
       language: settings.getGeneral().language
     }),
+    'welcome/importProfiles': ({ browser }) => importProfiles(browser),
+    'welcome/openFilesPrivacy': () => openFilesPrivacy(),
     'welcome/importFrom': ({ profile }) => importProfile(profile, true, true),
     'welcome/makeDefaultBrowser': () => makeDefaultBrowser(),
     'welcome/setLanguage': ({ language }) => {
       settings.setGeneral({ language })
       return null
     },
-    'settings/setSidebar': ({ collapsed, side, tabs }) => sidebar.setLayout({ collapsed, side, tabs }),
+    // Réglages → « Barre latérale réduite »: the window the settings are open in.
+    'settings/setSidebar': ({ collapsed, side, tabs }) => sidebar.setLayout({ collapsed, side, tabs }, collapsed === undefined ? undefined : windows.focusedNormal()),
     'appearance/get': () => ({
       appearance: settings.getAppearance(),
       theme: settings.getGeneral().theme,

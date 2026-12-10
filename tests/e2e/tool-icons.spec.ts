@@ -53,18 +53,33 @@ test("Zak's tools have an icon in the sidebar, which can be hidden while the too
     await extensions.locator('[data-tool-id="screenshot"]').getByRole('switch', { name: 'Activer Capture d’écran' }).click()
     await expect(screenshot).toBeVisible()
 
-    // zak://settings lists the tools among the extensions, in the bar's order.
+    // zak://settings shows the bar at the head of the extensions, in its order (the shown icons only).
     await visit(chrome, 'zak://settings')
     const settings = await pageAt(app, 'zak://settings')
     const items = settings.getByTestId('extension-bar-item')
-    await expect(items).toHaveCount(5)
+    await expect(items).toHaveCount(4)
     await expect(items.nth(0)).toHaveAttribute('data-extension-id', 'zak:screenshot')
     await expect(items.nth(1)).toHaveAttribute('data-extension-id', 'zak:record')
-    await expect(items.nth(2)).toHaveAttribute('data-extension-id', 'zak:translate')
-    await expect(items.nth(3)).toHaveAttribute('data-extension-id', 'zak:colors')
-    await expect(items.nth(4)).toHaveAttribute('data-extension-id', 'zak:brand')
-    await settings.getByRole('button', { name: 'Descendre Capture d’écran' }).click()
-    await settings.getByRole('switch', { name: 'Afficher Traduction dans la barre latérale' }).click()
+    await expect(items.nth(2)).toHaveAttribute('data-extension-id', 'zak:colors')
+    await expect(items.nth(3)).toHaveAttribute('data-extension-id', 'zak:brand')
+    // Dragged one place to the right (with the keyboard), then Traduction shown again from its gear.
+    const moved = items.filter({ has: settings.getByRole('button', { name: 'Déplacer Capture d’écran' }) })
+    await moved.getByRole('button').focus()
+    await settings.keyboard.press('Space')
+    await expect(moved).toHaveClass(/z-10/)
+    // dnd-kit listens to the arrows only once the pick-up has settled, later on a slow machine:
+    // press again while the icon hasn't moved yet.
+    await expect(async () => {
+      if (!/translate3d\([1-9]/.test((await moved.getAttribute('style')) ?? '')) await settings.keyboard.press('ArrowRight')
+      await expect(moved).toHaveAttribute('style', /translate3d\([1-9]/, { timeout: 1500 })
+    }).toPass({ timeout: 15_000 })
+    // …and finds the icon under it on the next frame.
+    await settings.waitForTimeout(100)
+    await settings.keyboard.press('Space')
+    await expect(items.nth(0)).toHaveAttribute('data-extension-id', 'zak:record')
+    const translateCard = settings.getByTestId('extensions-panel').locator('[data-tool-id="translate"]')
+    await translateCard.getByRole('button', { name: 'Réglages de Traduction' }).click()
+    await translateCard.getByRole('checkbox', { name: 'Icône de Traduction dans la barre latérale' }).check()
     await expect(chrome.getByTestId('extension-actions').locator('button')).toHaveCount(5)
     const order = await chrome.getByTestId('extension-actions').locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))
     expect(order).toEqual(['tool-action-record', 'tool-action-screenshot', 'tool-action-translate', 'tool-action-colors', 'tool-action-brand'])
@@ -132,20 +147,22 @@ test('an extension icon can be an emoji or an image of one’s own, as for favor
     expect(config().extensionBar.icons['zak:screenshot']).toBeUndefined()
     expect(config().extensionBar.icons['zak:record']).toMatch(/^data:image\/png;base64,/)
 
-    // Also from zak://settings: a click on a row's icon opens the same choice.
+    // Also from zak://settings: the same settings, the preview of the bar follows.
     await visit(chrome, 'zak://settings')
     const settings = await pageAt(app, 'zak://settings')
-    const row = settings.locator('[data-testid="extension-bar-item"][data-extension-id="zak:translate"]')
-    await row.getByRole('button', { name: 'Changer l’icône de Traduction' }).click()
+    const row = settings.getByTestId('extensions-panel').locator('[data-tool-id="translate"]')
+    await row.getByRole('button', { name: 'Réglages de Traduction' }).click()
     await row.getByRole('button', { name: 'Emoji', exact: true }).click()
     await row.locator('.epr-emoji-category-content button').first().click()
     const translate = chrome.getByTestId('tool-action-translate')
     await expect.poll(() => config().extensionBar.icons['zak:translate']).toBeTruthy()
     const chosen = config().extensionBar.icons['zak:translate']!
     await expect(translate.locator('.emoji')).toHaveText(chosen)
-    await expect(row.getByTestId('extension-bar-icon').locator('.emoji')).toHaveText(chosen)
+    await expect(settings.locator('[data-testid="extension-bar-item"][data-extension-id="zak:translate"] .emoji')).toHaveText(chosen)
     // Showing or hiding an icon keeps the chosen ones.
-    await settings.getByRole('switch', { name: 'Afficher Enregistrement de l’écran dans la barre latérale' }).click()
+    const recordCard = settings.getByTestId('extensions-panel').locator('[data-tool-id="record"]')
+    await recordCard.getByRole('button', { name: 'Réglages de Enregistrement de l’écran' }).click()
+    await recordCard.getByTestId('extension-icon-shown').click()
     await expect(record).toHaveCount(0)
     expect(config().extensionBar.icons['zak:translate']).toBeTruthy()
   } finally {
@@ -164,7 +181,7 @@ test('Réglages → Extensions holds everything about extensions', async () => {
     await expect(panel.locator('[data-tool-id="cookies"] svg.zak-icon')).toHaveAttribute('data-tool-icon', 'cookies')
     await expect(panel.getByTestId('made-to-measure')).toBeVisible()
 
-    // Switching a tool off there: its icon leaves the list below and the toolbar, at once.
+    // Switching a tool off there: its icon leaves the preview of the bar and the toolbar, at once.
     const item = settings.locator('[data-testid="extension-bar-item"][data-extension-id="zak:translate"]')
     await expect(item).toHaveCount(1)
     await panel.getByRole('switch', { name: 'Désactiver Traduction' }).click()
@@ -173,11 +190,11 @@ test('Réglages → Extensions holds everything about extensions', async () => {
     await panel.getByRole('switch', { name: 'Activer Traduction' }).click()
     await expect(item).toHaveCount(1)
 
-    // The icon hidden in a tool's settings is the same setting as the switch of the list.
+    // The icon hidden in a tool's settings leaves the preview too.
     await panel.getByRole('button', { name: 'Réglages de Capture d’écran' }).click()
     await panel.locator('[data-tool-id="screenshot"]').getByTestId('extension-icon-shown').click()
     await expect(chrome.getByTestId('tool-action-screenshot')).toHaveCount(0)
-    await expect(settings.locator('[data-testid="extension-bar-item"][data-extension-id="zak:screenshot"]').getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+    await expect(settings.locator('[data-testid="extension-bar-item"][data-extension-id="zak:screenshot"]')).toHaveCount(0)
 
     // Only the settings page may call the extensions' routes from outside their own page.
     await visit(chrome, 'zak://history')

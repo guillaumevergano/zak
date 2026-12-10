@@ -78,6 +78,12 @@ export class RecordTool {
       return
     }
     if (!this.enabled() || handle.window.isDestroyed()) return
+    // Recording needs a Zak account: signed out, zak://account first, in a tab that stays while
+    // the user fetches the code from their e-mails.
+    if (this.recordings && !this.recordings.signedIn()) {
+      this.recordings.openAccount(handle)
+      return
+    }
     const active = handle.tabs.getActive()
     const frame = active ? handle.tabs.pageBounds(active.id) : null
     if (frame) void handle.overlay.open({ kind: 'record-setup', frame })
@@ -130,7 +136,8 @@ export class RecordTool {
 
   /** « Enregistrer » in the setup panel: the choices are kept for next time, the windows open. */
   async begin(handle: BrowserWindowHandle, request: RecordRequest): Promise<void> {
-    if (this.current || !this.enabled()) return
+    // Recording needs a Zak account: the panel signs in first.
+    if (this.current || !this.enabled() || !this.recordings?.signedIn()) return
     if (handle.overlay.showing()?.kind === 'record-setup') handle.overlay.close()
     const tools = this.settings.getTools()
     this.settings.setTools({
