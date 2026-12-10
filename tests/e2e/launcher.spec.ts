@@ -35,6 +35,13 @@ test('⌘T opens a bar to type a site or a search, à la Arc', async () => {
     await overlay.getByTestId('launcher-input').fill('Atel')
     const suggestion = overlay.getByTestId('launcher-suggestion').filter({ hasText: 'Atelier' })
     await expect(suggestion).toHaveCount(1)
+    // ↓ to it writes its address in the field, ready to copy; ↑ back to the search, the typed text.
+    const input = overlay.getByTestId('launcher-input')
+    const index = await overlay.getByTestId('launcher-suggestion').evaluateAll((els) => els.findIndex((el) => el.textContent?.includes('Atelier')))
+    for (let i = 0; i < index; i++) await input.press('ArrowDown')
+    await expect(input).toHaveValue(`${origin}/atelier`)
+    for (let i = 0; i < index; i++) await input.press('ArrowUp')
+    await expect(input).toHaveValue('Atel')
     await suggestion.click()
     await expect(tabs).toHaveCount(before + 2)
     await expect.poll(() => activeTabTitle(chrome)).toBe('Atelier')

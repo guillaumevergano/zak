@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OmniboxSuggestion } from '@shared/types'
 import { t } from '@shared/i18n'
+import { suggestionText } from '@shared/url'
 import { SearchIcon } from '../components/Icons'
 import { SuggestionContent } from './Suggestions'
 
@@ -12,7 +13,10 @@ const api = window.zak
  * click around closes it without leaving an empty tab. Enter with nothing typed: the new tab page.
  */
 export function Launcher(): JSX.Element {
+  // `text` is what was typed (it drives the suggestions); `shown` is the field, which ↑ ↓ fill
+  // with a suggestion's address as in Chrome.
   const [text, setText] = useState('')
+  const [shown, setShown] = useState<string | null>(null)
   const [items, setItems] = useState<OmniboxSuggestion[]>([])
   const [selected, setSelected] = useState(0)
   const query = useRef(0)
@@ -51,20 +55,21 @@ export function Launcher(): JSX.Element {
           <input
             autoFocus
             data-testid="launcher-input"
-            value={text}
+            value={shown ?? text}
             placeholder={t('Rechercher ou saisir une adresse')}
             spellCheck={false}
             autoComplete="off"
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setShown(null)
+              setText(e.target.value)
+            }}
             onKeyDown={(e) => {
               if (items.length === 0) return
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                setSelected((selected + 1) % items.length)
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setSelected((selected - 1 + items.length) % items.length)
-              }
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+              e.preventDefault()
+              const next = (selected + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+              setSelected(next)
+              setShown(suggestionText(items[next], text))
             }}
             // The field is the whole bar: no focus ring of its own (.tool-surface draws one on inputs).
             style={{ outline: 'none' }}

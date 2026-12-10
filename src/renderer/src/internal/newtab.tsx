@@ -1,7 +1,7 @@
 import '../lib/lang'
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { toUrl, type SearchEngine } from '@shared/url'
+import { suggestionText, toUrl, type SearchEngine } from '@shared/url'
 import type { HistoryEntry, NewtabHeadline, OmniboxSuggestion } from '@shared/types'
 import { callInternal } from './api'
 import { GlobeIcon, SearchIcon, SparkleIcon } from '../components/Icons'
@@ -61,6 +61,8 @@ function Headline(): JSX.Element {
 
 function NewTabPage(): JSX.Element {
   const [text, setText] = useState('')
+  // What was typed, kept while ↑ ↓ show a suggestion's address in the field (as in Chrome).
+  const typed = useRef('')
   const [engine, setEngine] = useState<SearchEngine>('google')
   const [canReopen, setCanReopen] = useState(false)
   const [recent, setRecent] = useState<HistoryEntry[]>([])
@@ -139,14 +141,23 @@ function NewTabPage(): JSX.Element {
           value={text}
           onChange={(e) => {
             setText(e.target.value)
+            typed.current = e.target.value
             suggest(e.target.value)
           }}
           onKeyDown={(e) => {
             if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length > 0) {
               e.preventDefault()
               const delta = e.key === 'ArrowDown' ? 1 : -1
-              setSelected((i) => (i + delta + items.length) % items.length)
+              const next = (selected + delta + items.length) % items.length
+              setSelected(next)
+              setText(suggestionText(items[next], typed.current))
             } else if (e.key === 'Escape') {
+              // First back to what was typed, then the list closes.
+              if (items.length > 0 && text !== typed.current) {
+                setText(typed.current)
+                setSelected(0)
+                return
+              }
               query.current++
               setItems([])
             }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_TAB_URL, toUrl, translateUrl } from '../../src/shared/url'
+import type { OmniboxSuggestion } from '../../src/shared/types'
+import { NEW_TAB_URL, suggestionText, toUrl, translateUrl } from '../../src/shared/url'
 
 const search = (q: string): string => `https://www.google.com/search?q=${encodeURIComponent(q)}`
 
@@ -39,5 +40,16 @@ describe('translateUrl', () => {
       'https://translate.google.com/translate?sl=auto&tl=fr&u=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2'
     )
     expect(translateUrl('https://example.com/', 'en')).toContain('tl=en')
+  })
+})
+
+describe('suggestionText', () => {
+  const item = (kind: OmniboxSuggestion['kind'], url: string): OmniboxSuggestion => ({ kind, title: 't', url, favicon: null, emoji: null })
+  it('shows a visited site or a favorite by its full address, the typed text otherwise', () => {
+    expect(suggestionText(item('history', 'https://example.com/a'), 'exa')).toBe('https://example.com/a')
+    expect(suggestionText(item('favorite', 'https://zak.app/'), 'za')).toBe('https://zak.app/')
+    expect(suggestionText(item('search', 'https://www.google.com/search?q=exa'), 'exa')).toBe('exa')
+    expect(suggestionText(item('url', 'https://exa.com/'), 'exa.com')).toBe('exa.com')
+    expect(suggestionText(undefined, 'exa')).toBe('exa')
   })
 })
