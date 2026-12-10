@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { launch, pageAt, serve, visit } from './helpers'
 
 test('a two-finger swipe on the trackpad goes back and forward', async () => {
+  test.skip(process.platform !== 'darwin', 'Two-finger swipe between pages is macOS only (CLAUDE.md §6.7)')
   const { server, origin } = await serve((req, res) => {
     res.setHeader('content-type', 'text/html')
     if (req.url === '/wide') res.end('<title>Wide</title><div style="width: 5000px; height: 300px">wide</div>')

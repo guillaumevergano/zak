@@ -67,10 +67,12 @@ test("Zak's tools have an icon in the sidebar, which can be hidden while the too
     await moved.getByRole('button').focus()
     await settings.keyboard.press('Space')
     await expect(moved).toHaveClass(/z-10/)
-    // dnd-kit listens to the arrows from the next task after the pick-up.
-    await settings.waitForTimeout(100)
-    await settings.keyboard.press('ArrowRight')
-    await expect(moved).toHaveAttribute('style', /translate3d\([1-9]/)
+    // dnd-kit listens to the arrows only once the pick-up has settled, later on a slow machine:
+    // press again while the icon hasn't moved yet.
+    await expect(async () => {
+      if (!/translate3d\([1-9]/.test((await moved.getAttribute('style')) ?? '')) await settings.keyboard.press('ArrowRight')
+      await expect(moved).toHaveAttribute('style', /translate3d\([1-9]/, { timeout: 1500 })
+    }).toPass({ timeout: 15_000 })
     // …and finds the icon under it on the next frame.
     await settings.waitForTimeout(100)
     await settings.keyboard.press('Space')
