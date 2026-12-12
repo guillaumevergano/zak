@@ -32,13 +32,8 @@ function platformToken(): string {
  */
 export async function applyChromeIdentity(wc: Electron.WebContents): Promise<void> {
   const full = process.versions.chrome
-  const major = full.split('.')[0]
-  const brands = [
-    { brand: 'Google Chrome', version: major },
-    { brand: 'Chromium', version: major },
-    { brand: 'Not_A Brand', version: '24' }
-  ]
-  const fullVersionList = brands.map((b) => ({ brand: b.brand, version: b.version === major ? full : '24.0.0.0' }))
+  const brands = chromeBrands(full)
+  const fullVersionList = chromeBrands(full, true)
   try {
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
     await wc.debugger.sendCommand('Emulation.setUserAgentOverride', {
@@ -63,6 +58,30 @@ export async function applyChromeIdentity(wc: Electron.WebContents): Promise<voi
   }
 }
 
+/**
+ * The brand list Google Chrome sends for `fullVersion`, GREASE brand included. Bot managers
+ * (Akamai on pathe.fr…) block a Chrome whose GREASE brand is not the one Chrome itself derives
+ * from its major version: Chromium's GenerateBrandVersionList / GetGreasedUserAgentBrandVersion /
+ * ShuffleBrandList (components/embedder_support/user_agent_utils.cc), seeded with the major.
+ * `full` gives full versions (Sec-CH-UA-Full-Version-List), else majors (Sec-CH-UA).
+ */
+export function chromeBrands(fullVersion: string, full = false): { brand: string; version: string }[] {
+  const seed = Number(fullVersion.split('.')[0])
+  const major = String(seed)
+  const chars = [' ', '(', ':', '-', '.', '/', ')', ';', '=', '?', '_']
+  const greaseVersion = ['8', '99', '24'][seed % 3]
+  const list = [
+    { brand: `Not${chars[seed % 11]}A${chars[(seed + 1) % 11]}Brand`, version: full ? `${greaseVersion}.0.0.0` : greaseVersion },
+    { brand: 'Chromium', version: full ? fullVersion : major },
+    { brand: 'Google Chrome', version: full ? fullVersion : major }
+  ]
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+  const order = orders[seed % 6]
+  const shuffled = new Array<{ brand: string; version: string }>(3)
+  list.forEach((entry, i) => (shuffled[order[i]] = entry))
+  return shuffled
+}
+
 function navigatorPlatform(): string {
   return process.platform === 'darwin' ? 'MacIntel' : process.platform === 'win32' ? 'Win32' : 'Linux x86_64'
 }
@@ -73,9 +92,10 @@ function chPlatform(): string {
 
 function chPlatformVersion(): string {
   if (process.platform === 'darwin') {
-    // e.g. Darwin 25.x → macOS 26.x
-    const darwinMajor = Number(release().split('.')[0])
-    return `${darwinMajor + 1}.0.0`
+    // The real version, as Chrome sends it (e.g. 26.3.1); Darwin 25.x → macOS 26.x as a fallback.
+    const version = process.getSystemVersion?.()
+    if (version) return version.split('.').concat('0', '0').slice(0, 3).join('.')
+    return `${Number(release().split('.')[0]) + 1}.0.0`
   }
   return process.platform === 'win32' ? '15.0.0' : '6.0.0'
 }
@@ -159,8 +179,6 @@ export async function manageIdentity(wc: Electron.WebContents): Promise<void> {
   try {
     await wc.debugger.sendCommand('Page.enable')
     await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: CHROME_OBJECT_SHIM })
-    // The media controls of the sidebar: the site's Media Session handlers and its players (media/pageScripts.ts).
-    await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_HOOK })
     // The media controls of the sidebar: the site's Media Session handlers and its players (media/pageScripts.ts).
     await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_HOOK })
   } catch (err) {
