@@ -53,6 +53,12 @@ test('tabs come back at launch; « Reprendre la navigation » and closed windows
   const field = newtab.getByRole('combobox', { name: 'Où voulez-vous aller ?' })
   await field.fill('Page')
   await expect(newtab.getByTestId('newtab-suggestion').filter({ hasText: 'Page a' })).toBeVisible()
+  // ↓ to a visited site writes its address in the field; Esc brings back what was typed.
+  const index = await newtab.getByTestId('newtab-suggestion').evaluateAll((els) => els.findIndex((el) => el.textContent?.includes('Page a')))
+  for (let i = 0; i < index; i++) await field.press('ArrowDown')
+  await expect(field).toHaveValue(`${origin}/a`)
+  await field.press('Escape')
+  await expect(field).toHaveValue('Page')
   await field.fill('')
   await expect(newtab.getByTestId('newtab-suggestions')).toHaveCount(0)
   await newtab.getByRole('button', { name: 'Reprendre la navigation' }).click()

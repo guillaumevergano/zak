@@ -55,6 +55,13 @@ test('omnibox suggests history pages and opens the selected one', async () => {
   const index = await items.evaluateAll((els) => els.findIndex((el) => el.textContent?.includes('Page alpha')))
   for (let i = 0; i < index; i++) await omnibox.press('ArrowDown')
   await expect(items.nth(index)).toHaveAttribute('aria-selected', 'true')
+  // The field shows the suggestion's address, ready to copy (as in Chrome); Esc brings back what was typed.
+  await expect(omnibox).toHaveValue(`${origin}/alpha`)
+  await omnibox.press('Escape')
+  await expect(omnibox).toHaveValue('127.0.0.1')
+  await expect(items.first()).toHaveAttribute('aria-selected', 'true')
+  for (let i = 0; i < index; i++) await omnibox.press('ArrowDown')
+  await expect(omnibox).toHaveValue(`${origin}/alpha`)
   await omnibox.press('Enter')
   await expect.poll(() => activeTabTitle(chrome)).toBe('Page alpha')
   await expect(pop.getByTestId('suggestions')).toHaveCount(0)

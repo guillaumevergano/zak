@@ -4,6 +4,7 @@ import { useBrowserStore } from '../store/useBrowserStore'
 import { exactFavorite, rectOf } from '../lib/favorites'
 import { LockIcon, SearchIcon, StarIcon } from './Icons'
 import { t } from '@shared/i18n'
+import { suggestionText } from '@shared/url'
 
 const api = window.zak
 
@@ -26,6 +27,8 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
+  // What was typed, kept while ↑ ↓ show a suggestion's address in the field.
+  const typed = useRef('')
   const url = tab?.url ?? ''
   const formRef = useRef<HTMLFormElement>(null)
   // Dropdown (shown in the overlay, CLAUDE.md §6.7). `selected` is what Enter opens.
@@ -124,6 +127,7 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
         onChange={(e) => {
           setEditing(true)
           setText(e.target.value)
+          typed.current = e.target.value
           fetchSuggestions(e.target.value)
         }}
         onFocus={(e) => {
@@ -142,11 +146,17 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length > 0) {
             e.preventDefault()
             const delta = e.key === 'ArrowDown' ? 1 : -1
-            setSelected((i) => (i + delta + items.length) % items.length)
+            const next = (selected + delta + items.length) % items.length
+            setSelected(next)
+            setText(suggestionText(items[next], typed.current))
             return
           }
           if (e.key === 'Escape' && items.length > 0) {
-            hideSuggestions()
+            // First back to what was typed, then the list closes.
+            if (text !== typed.current) {
+              setText(typed.current)
+              setSelected(0)
+            } else hideSuggestions()
             return
           }
           if (e.key !== 'Escape') return

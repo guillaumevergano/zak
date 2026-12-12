@@ -1,4 +1,5 @@
 import { ERROR_PAGE_URL, NEWTAB_PAGE_URL } from './ipc'
+import type { OmniboxSuggestion } from './types'
 
 /** Page opened by "+", Cmd/Ctrl+T and "Tout fermer": zak://newtab. */
 export const NEW_TAB_URL = NEWTAB_PAGE_URL
@@ -69,4 +70,13 @@ export function failedUrlOf(url: string): string | null {
  */
 export function translateUrl(pageUrl: string, to = 'fr'): string {
   return `https://translate.google.com/translate?sl=auto&tl=${to}&u=${encodeURIComponent(pageUrl)}`
+}
+
+/**
+ * What an address field shows once ↑ ↓ land on a suggestion, as in Chrome: a visited site's or a
+ * favorite's full address (ready for ⌘A ⌘C without opening it), the typed text for the search or
+ * the address made of it.
+ */
+export function suggestionText(item: OmniboxSuggestion | undefined, typed: string): string {
+  return item && (item.kind === 'history' || item.kind === 'favorite') ? item.url : typed
 }
