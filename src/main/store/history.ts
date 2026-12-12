@@ -31,6 +31,16 @@ const toEntry = (r: HistoryRow): HistoryEntry => ({
   visitCount: r.visit_count
 })
 
+/** `https://site.example/` for a page of that site (its origin and a slash), or null. */
+const siteOf = (url: string): string | null => {
+  try {
+    const origin = new URL(url).origin
+    return origin === 'null' ? null : `${origin}/`
+  } catch {
+    return null
+  }
+}
+
 /** LIKE pattern for a user query (%, _ and \ taken literally). */
 const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
@@ -41,15 +51,28 @@ const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, (c) =>
 export class HistoryStore {
   constructor(private readonly db: Db) {}
 
+  /**
+   * A new page starts with the icon last seen on its site: single-page apps (YouTube, X…) change
+   * page without announcing their icon again, which would leave a globe in the suggestions.
+   */
   recordVisit(url: string, title: string | null, now = Date.now()): void {
     if (!isRecordable(url)) return
+    const site = siteOf(url)
+    const known = site
+      ? (this.db
+          .prepare(
+            `SELECT favicon FROM history WHERE favicon IS NOT NULL AND substr(url, 1, length(?)) = ?
+             ORDER BY visited_at DESC LIMIT 1`
+          )
+          .get(site, site) as { favicon: string } | undefined)
+      : undefined
     this.db
       .prepare(
-        `INSERT INTO history (url, title, visited_at, visit_count) VALUES (?, ?, ?, 1)
+        `INSERT INTO history (url, title, favicon, visited_at, visit_count) VALUES (?, ?, ?, ?, 1)
          ON CONFLICT(url) DO UPDATE SET visited_at = excluded.visited_at, visit_count = visit_count + 1,
-           title = COALESCE(excluded.title, history.title)`
+           title = COALESCE(excluded.title, history.title), favicon = COALESCE(history.favicon, excluded.favicon)`
       )
-      .run(url, title || null, now)
+      .run(url, title || null, known?.favicon ?? null, now)
   }
 
   /**
@@ -73,8 +96,11 @@ export class HistoryStore {
     if (title) this.db.prepare('UPDATE history SET title = ? WHERE url = ?').run(title, url)
   }
 
+  /** The page's icon, also given to its site's pages that have none (imported, or reached in-page). */
   setFavicon(url: string, favicon: string): void {
     this.db.prepare('UPDATE history SET favicon = ? WHERE url = ?').run(favicon, url)
+    const site = siteOf(url)
+    if (site) this.db.prepare('UPDATE history SET favicon = ? WHERE favicon IS NULL AND substr(url, 1, length(?)) = ?').run(favicon, site, site)
   }
 
   /** Newest first; `query` matches the title or the URL; `before` pages through older entries. */
