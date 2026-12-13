@@ -3,7 +3,7 @@ import { appearanceCss } from '@shared/appearance'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, components, dialog, ipcMain, nativeTheme, shell, webContents, type IpcMainInvokeEvent } from 'electron'
-import { DOWNLOADS_PAGE_URL, NEWTAB_PAGE_URL, SETTINGS_PAGE_URL, WELCOME_PAGE_URL, type InvokeChannel, type InvokeChannels, type SendChannel, type SendChannels } from '@shared/ipc'
+import { DOWNLOADS_PAGE_URL, NEWTAB_PAGE_URL, SETTINGS_PAGE_URL, UPDATES_PAGE_URL, WELCOME_PAGE_URL, type InvokeChannel, type InvokeChannels, type SendChannel, type SendChannels } from '@shared/ipc'
 import type { GeneralSettings, McpState, WidevineStatus } from '@shared/types'
 import { resolveLang, setLang, t, type LangSetting } from '@shared/i18n'
 import { chromeUserAgent, identitySettled } from './userAgent'
@@ -500,11 +500,20 @@ app.whenReady().then(async () => {
   const passwordStore = new PasswordStore(db, keychainCipher)
   const passwords = new PasswordManager(passwordStore, windows, () => settings.getGeneral().savePasswords && keychainIsSafe())
   registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer })
+  // zak://updates: the tab already open is brought back (and read again).
+  const updater = new Updater(() => {
+    const handle = windows.focusedNormal()
+    const open = handle.tabs.webContentsList().find((wc) => wc.getURL().startsWith(UPDATES_PAGE_URL))
+    if (open) {
+      handle.tabs.activate(open.id)
+      open.reload()
+    } else handle.tabs.create(UPDATES_PAGE_URL)
+  })
   const menuCommands = {
     find,
     zoom,
     session,
-    updater: new Updater(),
+    updater,
     profiles: {
       list: () => profiles.list(),
       current: currentProfile,
@@ -608,6 +617,11 @@ app.whenReady().then(async () => {
     },
     ...colorRoutes(colorsStore, colorTool, settings, windows),
     ...recordingRoutes(recordings, windows, recordTool),
+    'updates/state': () => updater.state(),
+    'updates/install': () => {
+      updater.install()
+      return null
+    },
     'extensions/bar': () => settings.getExtensionBar(),
     'extensions/setBar': (bar) => sidebar.change(() => settings.setExtensionBar(bar)),
     'extensions/setEnabled': async ({ id, enabled }) => {

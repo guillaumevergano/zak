@@ -19,6 +19,7 @@ import type {
 import type { BrandFolder, BrandKit, BrandKitSummary, ColorFormat, SavedColor } from './colors'
 import type { RecordingsPageState, RecordingUpload, ShareAccount } from './recordings'
 import type { MediaAction, MediaState } from './media'
+import type { UpdatesState } from './updates'
 import type {
   MiniPlayerAction,
   MiniPlayerState,
@@ -583,6 +584,10 @@ export interface InternalApiRoutes {
   'account/signIn': { body: { email: string; code: string }; result: null }
   /** « Enregistrer mon écran », once signed in: the setup panel, in this window. */
   'account/record': { body: null; result: null }
+  /** zak://updates (CLAUDE.md §6.7): the update waiting and what it brings. */
+  'updates/state': { body: null; result: UpdatesState }
+  /** « Redémarrer pour installer », once the update is downloaded. */
+  'updates/install': { body: null; result: null }
   'passwords/list': { body: null; result: SavedLogin[] }
   'passwords/reveal': { body: { id: string }; result: string | null }
   'passwords/add': { body: { url: string; username: string; password: string }; result: SavedLogin[] }
@@ -701,6 +706,8 @@ export const INTERNAL_API_ROUTES = [
   'account/sendCode',
   'account/signIn',
   'account/record',
+  'updates/state',
+  'updates/install',
   'passwords/list',
   'passwords/reveal',
   'passwords/add',
@@ -738,6 +745,7 @@ export const INTERNAL_PAGES = {
   colors: 'colors.html',
   recordings: 'recordings.html',
   account: 'account.html',
+  updates: 'updates.html',
   welcome: 'welcome.html',
   appearance: 'appearance.html',
   error: 'error.html'
@@ -754,6 +762,7 @@ export const PASSWORDS_PAGE_URL = `${INTERNAL_SCHEME}://passwords/`
 export const COLORS_PAGE_URL = `${INTERNAL_SCHEME}://colors/`
 export const RECORDINGS_PAGE_URL = `${INTERNAL_SCHEME}://recordings/`
 export const ACCOUNT_PAGE_URL = `${INTERNAL_SCHEME}://account/`
+export const UPDATES_PAGE_URL = `${INTERNAL_SCHEME}://updates/`
 export const WELCOME_PAGE_URL = `${INTERNAL_SCHEME}://welcome/`
 export const ERROR_PAGE_URL = `${INTERNAL_SCHEME}://error/`
 export const APPEARANCE_PAGE_URL = `${INTERNAL_SCHEME}://appearance/`

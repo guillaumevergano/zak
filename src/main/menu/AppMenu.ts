@@ -293,6 +293,7 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
       label: t('Aide'),
       submenu: [
         { label: t('Site de Zak'), click: () => windows.focusedNormal().tabs.create(HELP_URLS.site) },
+        { label: t('Nouveautés de Zak'), click: () => updater.showNotes() },
         { label: t('Signaler un problème…'), click: () => windows.focusedNormal().tabs.create(bugReportUrl()) },
         { label: t('Confidentialité'), click: () => windows.focusedNormal().tabs.create(HELP_URLS.privacy) }
       ]

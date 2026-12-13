@@ -209,4 +209,9 @@ export const EN_MAIN: Record<string, string> = {
   'L’e-mail n’a pas pu partir. Réessaie dans un moment.': 'The e-mail couldn’t be sent. Try again in a moment.',
   'Ce code n’est pas le bon.': 'That code isn’t right.',
   'Ce code a expiré. Demandes-en un nouveau.': 'This code has expired. Ask for a new one.',
+
+  // updates/Updater.ts, menu: what an update brings
+  'Nouveautés de Zak': 'What’s new in Zak',
+  'Voir les nouveautés': 'See what’s new',
+  'La version {version} se télécharge': 'Version {version} is downloading'
 }

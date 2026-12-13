@@ -957,5 +957,25 @@ export const DE: Record<string, string> = {
   'Aucune icône affichée.': 'Keine Symbole angezeigt.',
   'Icônes dans la barre, dans l’ordre': 'Symbole in der Leiste, in Reihenfolge',
   'Glisse une icône pour changer l’ordre. Afficher ou masquer une icône, ou la remplacer par un emoji ou une image : réglages de son extension, ci-dessous.': 'Zieh ein Symbol, um die Reihenfolge zu ändern. Ein Symbol ein- oder ausblenden oder durch ein Emoji oder Bild ersetzen: in den Einstellungen seiner Erweiterung, weiter unten.',
-  'Déplacer {name}': '{name} verschieben'
+  'Déplacer {name}': '{name} verschieben',
+
+  // zak://updates, update dialog
+  'Nouveautés de Zak': 'Neu in Zak',
+  'Voir les nouveautés': 'Neuigkeiten ansehen',
+  'La version {version} se télécharge': 'Version {version} wird heruntergeladen',
+  'Impossible de lire les notes de version.': 'Die Versionshinweise konnten nicht gelesen werden.',
+  'Redémarre Zak pour l’installer. Sinon, elle s’installera à la prochaine fermeture.': 'Starte Zak neu, um es zu installieren. Sonst wird es beim nächsten Schließen installiert.',
+  'Zak {version} se télécharge': 'Zak {version} wird heruntergeladen',
+  'Zak te proposera de redémarrer une fois le téléchargement terminé.': 'Zak bietet einen Neustart an, sobald der Download fertig ist.',
+  '{percent} % — Zak te proposera de redémarrer une fois le téléchargement terminé.': '{percent} % – Zak bietet einen Neustart an, sobald der Download fertig ist.',
+  'Zak {version} est disponible': 'Zak {version} ist verfügbar',
+  'Elle se télécharge toute seule. Pour l’avoir tout de suite : Rechercher les mises à jour…': 'Es wird automatisch heruntergeladen. Sofort: Nach Updates suchen …',
+  'Version {version}. Voici ce qu’elle a apporté.': 'Version {version}. Das hat sie gebracht.',
+  'Mise à jour': 'Update',
+  'Redémarrer pour installer': 'Zum Installieren neu starten',
+  'Impossible de lire les notes de version. Vérifie ta connexion.': 'Die Versionshinweise konnten nicht gelesen werden. Prüfe deine Verbindung.',
+  'Toutes les versions sur GitHub': 'Alle Versionen auf GitHub',
+  'Les notes de version sont écrites en anglais.': 'Die Versionshinweise sind auf Englisch.',
+  'Pas de notes pour cette version.': 'Keine Hinweise zu dieser Version.',
+  'Zak {version}': 'Zak {version}'
 }
