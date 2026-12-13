@@ -89,8 +89,14 @@ quand un tag de version est poussé ; le site (hellozak.com) et la mise à jour 
    | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | certificat Authenticode (.pfx en base64) ; facultatif mais sans lui SmartScreen avertit |
 
    Les pull requests de contributeurs n'ont jamais accès à ces secrets.
-2. À chaque version : monter `version` dans `package.json`, commiter, puis
-   `git tag v0.1.0 && git push --tags`. Le workflow vérifie que le tag et la version concordent.
+2. À chaque version : monter `version` dans `package.json`, écrire les notes de version dans
+   `release-notes/<version>.md` (en anglais, même forme que les précédentes : une phrase de
+   résumé, puis `## New` / `## Improved` / `## Fixed`, une ligne par changement avec son titre en
+   gras), commiter, puis `git tag v0.1.0 && git push --tags`. Le workflow vérifie que le tag et la
+   version concordent, et refuse de publier sans le fichier de notes : elles deviennent le texte de
+   la release GitHub, que Zak montre dès qu'il trouve la mise à jour (`zak://updates`, bouton
+   « Voir les nouveautés » du message de mise à jour, Aide → « Nouveautés de Zak »). Ce qui suit un
+   trait `---` (comment obtenir la mise à jour) n'est montré que sur GitHub.
 3. Les fichiers gardent un nom fixe (`Zak-mac-arm64.dmg`, `Zak-mac-x64.dmg`,
    `Zak-Setup-x64.exe`) : les liens `releases/latest/download/…` du site pointent toujours sur
    la dernière version.
