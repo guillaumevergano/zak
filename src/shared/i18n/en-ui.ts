@@ -844,5 +844,22 @@ export const EN_UI: Record<string, string> = {
   'Aucune icône affichée.': 'No icons shown.',
   'Icônes dans la barre, dans l’ordre': 'Icons in the bar, in order',
   'Glisse une icône pour changer l’ordre. Afficher ou masquer une icône, ou la remplacer par un emoji ou une image : réglages de son extension, ci-dessous.': 'Drag an icon to change the order. To show or hide an icon, or replace it with an emoji or an image: its extension’s settings, below.',
-  'Déplacer {name}': 'Move {name}'
+  'Déplacer {name}': 'Move {name}',
+
+  // internal/updates.tsx: zak://updates
+  'Impossible de lire les notes de version.': 'Couldn’t read the release notes.',
+  'Redémarre Zak pour l’installer. Sinon, elle s’installera à la prochaine fermeture.': 'Restart Zak to install it. Otherwise it installs the next time Zak closes.',
+  'Zak {version} se télécharge': 'Zak {version} is downloading',
+  'Zak te proposera de redémarrer une fois le téléchargement terminé.': 'Zak will offer to restart once the download is done.',
+  '{percent} % — Zak te proposera de redémarrer une fois le téléchargement terminé.': '{percent}% — Zak will offer to restart once the download is done.',
+  'Zak {version} est disponible': 'Zak {version} is available',
+  'Elle se télécharge toute seule. Pour l’avoir tout de suite : Rechercher les mises à jour…': 'It downloads by itself. To get it now: Check for updates…',
+  'Version {version}. Voici ce qu’elle a apporté.': 'Version {version}. Here’s what it brought.',
+  'Mise à jour': 'Update',
+  'Redémarrer pour installer': 'Restart to install',
+  'Impossible de lire les notes de version. Vérifie ta connexion.': 'Couldn’t read the release notes. Check your connection.',
+  'Toutes les versions sur GitHub': 'All versions on GitHub',
+  'Les notes de version sont écrites en anglais.': 'Release notes are written in English.',
+  'Pas de notes pour cette version.': 'No notes for this version.',
+  'Zak {version}': 'Zak {version}'
 }

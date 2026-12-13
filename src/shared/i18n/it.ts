@@ -957,5 +957,25 @@ export const IT: Record<string, string> = {
   'Aucune icône affichée.': 'Nessuna icona mostrata.',
   'Icônes dans la barre, dans l’ordre': 'Icone nella barra, in ordine',
   'Glisse une icône pour changer l’ordre. Afficher ou masquer une icône, ou la remplacer par un emoji ou une image : réglages de son extension, ci-dessous.': 'Trascina un’icona per cambiare l’ordine. Per mostrare o nascondere un’icona, o sostituirla con un’emoji o un’immagine: impostazioni della sua estensione, qui sotto.',
-  'Déplacer {name}': 'Sposta {name}'
+  'Déplacer {name}': 'Sposta {name}',
+
+  // zak://updates, update dialog
+  'Nouveautés de Zak': 'Novità di Zak',
+  'Voir les nouveautés': 'Vedi le novità',
+  'La version {version} se télécharge': 'La versione {version} è in download',
+  'Impossible de lire les notes de version.': 'Impossibile leggere le note di versione.',
+  'Redémarre Zak pour l’installer. Sinon, elle s’installera à la prochaine fermeture.': 'Riavvia Zak per installarla. Altrimenti si installerà alla prossima chiusura.',
+  'Zak {version} se télécharge': 'Zak {version} è in download',
+  'Zak te proposera de redémarrer une fois le téléchargement terminé.': 'Zak ti proporrà di riavviare a download finito.',
+  '{percent} % — Zak te proposera de redémarrer une fois le téléchargement terminé.': '{percent}% — Zak ti proporrà di riavviare a download finito.',
+  'Zak {version} est disponible': 'Zak {version} è disponibile',
+  'Elle se télécharge toute seule. Pour l’avoir tout de suite : Rechercher les mises à jour…': 'Si scarica da sola. Per averla subito: Cerca aggiornamenti…',
+  'Version {version}. Voici ce qu’elle a apporté.': 'Versione {version}. Ecco cosa ha portato.',
+  'Mise à jour': 'Aggiornamento',
+  'Redémarrer pour installer': 'Riavvia per installare',
+  'Impossible de lire les notes de version. Vérifie ta connexion.': 'Impossibile leggere le note di versione. Controlla la connessione.',
+  'Toutes les versions sur GitHub': 'Tutte le versioni su GitHub',
+  'Les notes de version sont écrites en anglais.': 'Le note di versione sono in inglese.',
+  'Pas de notes pour cette version.': 'Nessuna nota per questa versione.',
+  'Zak {version}': 'Zak {version}'
 }
