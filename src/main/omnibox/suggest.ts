@@ -30,7 +30,7 @@ export function suggest(
   add({ kind: 'search', title: query, url: searchUrl(query, engine), favicon: null, emoji: null })
 
   const lower = query.toLowerCase()
-  for (const f of favorites.favorites()) {
+  for (const f of favorites.favoritesForSuggest()) {
     if (f.title.toLowerCase().includes(lower) || f.url.toLowerCase().includes(lower)) {
       add({ kind: 'favorite', title: f.title, url: f.url, favicon: f.favicon, emoji: f.emoji })
     }

@@ -6,6 +6,7 @@ import { SEARCH_ENGINES } from '@shared/url'
 import { LANG_SETTINGS } from '@shared/languages'
 import { EMPTY_APPEARANCE, normalizeAppearance, patchAppearance, type Appearance, type AppearancePatch } from '@shared/appearance'
 import { DEFAULT_TOOLS, normalizeTools, type ToolsSettings } from '@shared/tools'
+import { DEFAULT_AI_SETTINGS, normalizeAiSettings, type AiSettings } from '@shared/ai'
 import { DEFAULT_PIP_SETTINGS, normalizePipSettings } from '../pip/domains'
 
 /** Preferences (CLAUDE.md §2: electron-store), edited on zak://settings. */
@@ -23,6 +24,8 @@ interface Settings {
   extensionBar: ExtensionBarSettings
   /** The welcome page (zak://welcome) has been shown once. */
   onboarded: boolean
+  /** The last version of Zak opened; after an update the release notes open once. */
+  lastSeenVersion: string | null
   /** Mods in use (folder names in the mods folder), null = Zak's own. */
   mods: { theme: string | null; newtab: string | null }
   /** Zak's MCP server (mcp/ZakMcpServer.ts): off by default; port and token kept across launches. */
@@ -31,6 +34,8 @@ interface Settings {
   appearance: Appearance
   /** Zak's own tools (CLAUDE.md §6.8): on/off and their options. */
   tools: ToolsSettings
+  /** AI assistant sidebar (ai/AiController.ts). Never its API keys: those are encrypted in SQLite. */
+  ai: AiSettings
 }
 
 const SCHEMA_URL = 'https://raw.githubusercontent.com/guillaumevergano/zak/main/docs/customize/settings.schema.json'
@@ -56,7 +61,7 @@ export class SettingsStore {
   private store = new Store<Settings>({
     // The file can be edited by hand or by an AI agent (docs/customize/): changes apply at once.
     watch: true,
-    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS }
+    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, lastSeenVersion: null, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS, ai: DEFAULT_AI_SETTINGS }
   })
 
   /** Where the settings live (config.json in the profile folder), for « Ouvrir le fichier de réglages ». */
@@ -161,6 +166,18 @@ export class SettingsStore {
     return clean
   }
 
+  getAi(): AiSettings {
+    return normalizeAiSettings(this.store.get('ai'))
+  }
+
+  /** Any part of the assistant's settings; the rest stays as it is. */
+  setAi(patch: Partial<AiSettings>): AiSettings {
+    const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+    const clean = normalizeAiSettings({ ...this.getAi(), ...given })
+    this.store.set('ai', clean)
+    return clean
+  }
+
   getMods(): { theme: string | null; newtab: string | null } {
     const mods = this.store.get('mods')
     const id = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
@@ -190,6 +207,15 @@ export class SettingsStore {
 
   setOnboarded(): void {
     this.store.set('onboarded', true)
+  }
+
+  getLastSeenVersion(): string | null {
+    const version = this.store.get('lastSeenVersion')
+    return typeof version === 'string' && version !== '' ? version : null
+  }
+
+  setLastSeenVersion(version: string): void {
+    this.store.set('lastSeenVersion', version)
   }
 
   getGeneral(): GeneralSettings {

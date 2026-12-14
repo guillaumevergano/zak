@@ -1,11 +1,15 @@
 import '../lib/lang'
-import { Fragment, StrictMode, useCallback, useEffect, useState } from 'react'
+import { Fragment, StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getLang, locale, t } from '@shared/i18n'
-import { compareVersions, parseNotes, type Inline, type NoteBlock, type ReleaseNote, type UpdatesState } from '@shared/updates'
+import { classifyNoteSection, compareVersions, parseNotes, type Inline, type NoteBlock, type NoteSection, type ReleaseNote, type UpdatesState } from '@shared/updates'
 import { callInternal } from './api'
 import '../styles.css'
+import { ToolIcon } from '../tools/icons'
 import { Empty, Note, PageHead, ToolButton, ToolPage } from '../tools/ui'
+
+/** Opened automatically after an update (main opens zak://updates/?updated=1 once). */
+const POST_UPDATE = new URLSearchParams(location.search).get('updated') === '1'
 
 /**
  * zak://updates (CLAUDE.md §6.7, Mise à jour): what the update waiting brings, version by version,
@@ -29,37 +33,54 @@ function UpdatesPage(): JSX.Element {
 
   useEffect(() => {
     refresh()
-    // The download goes on meanwhile: progress, then « Redémarrer pour installer ».
-    const timer = setInterval(refresh, 3000)
-    return () => clearInterval(timer)
   }, [refresh])
+
+  // The download goes on meanwhile (progress, then « Redémarrer pour installer »), and one can
+  // start while the page is open: followed live unless this build has no updates.
+  const updateState = state?.status.state
+  const pollEvery = !updateState || updateState === 'unavailable' ? null : updateState === 'idle' ? 10_000 : 3000
+  useEffect(() => {
+    if (pollEvery === null) return
+    const timer = setInterval(refresh, pollEvery)
+    return () => clearInterval(timer)
+  }, [pollEvery, refresh])
 
   if (!state) return <ToolPage className="!max-w-[680px]">{failed && <Empty icon="info">{t('Impossible de lire les notes de version.')}</Empty>}</ToolPage>
 
-  const { status, current, releases } = state
+  const { status, current, releases, previousReleases } = state
   const newest = releases?.[0]
+  const newerShown = newest !== undefined && compareVersions(newest.version, current) > 0
   const head =
     status.state === 'ready'
-      ? { title: t('Zak {version} est prêt', { version: status.version }), sub: t('Redémarre Zak pour l’installer. Sinon, elle s’installera à la prochaine fermeture.') }
+      ? { caption: t('Mise à jour'), title: t('Zak {version} est prêt', { version: status.version }), sub: t('Redémarre Zak pour l’installer. Sinon, elle s’installera à la prochaine fermeture.') }
       : status.state === 'downloading'
         ? {
+            caption: t('Mise à jour'),
             title: t('Zak {version} se télécharge', { version: status.version }),
             sub:
               status.percent === null
                 ? t('Zak te proposera de redémarrer une fois le téléchargement terminé.')
                 : t('{percent} % — Zak te proposera de redémarrer une fois le téléchargement terminé.', { percent: status.percent })
           }
-        : newest && compareVersions(newest.version, current) > 0
+        : // Just updated, and nothing newer shown: the notes are the installed version's.
+          POST_UPDATE && !newerShown
           ? {
-              title: t('Zak {version} est disponible', { version: newest.version }),
-              // A build without updates (not published on GitHub Releases) won't fetch it.
-              sub: status.state === 'unavailable' ? t('Version {version}.', { version: current }) : t('Elle se télécharge toute seule. Pour l’avoir tout de suite : Rechercher les mises à jour…')
+              caption: t('Mise à jour installée'),
+              title: t('Bienvenue dans Zak {version}', { version: current }),
+              sub: t('Voici les nouveautés, améliorations et correctifs de cette version.')
             }
-          : { title: t('Zak est à jour'), sub: t('Version {version}. Voici ce qu’elle a apporté.', { version: current }) }
+          : newest && newerShown
+            ? {
+                caption: t('Mise à jour'),
+                title: t('Zak {version} est disponible', { version: newest.version }),
+                // A build without updates (not published on GitHub Releases) won't fetch it.
+                sub: status.state === 'unavailable' ? t('Version {version}.', { version: current }) : t('Elle se télécharge toute seule. Pour l’avoir tout de suite : Rechercher les mises à jour…')
+              }
+            : { caption: t('Mise à jour'), title: t('Zak est à jour'), sub: t('Version {version}. Voici ce qu’elle a apporté.', { version: current }) }
 
   return (
     <ToolPage className="!max-w-[680px]">
-      <PageHead caption={t('Mise à jour')} title={head.title} sub={head.sub}>
+      <PageHead caption={head.caption} title={head.title} sub={head.sub}>
         {status.state === 'ready' && (
           <ToolButton kind="primary" icon="rotate-cw" testId="updates-install" onClick={() => void callInternal('updates/install', null)}>
             {t('Redémarrer pour installer')}
@@ -89,6 +110,14 @@ function UpdatesPage(): JSX.Element {
             ))}
           </div>
           {releases.length === 0 && <Empty icon="info">{t('Pas de notes pour cette version.')}</Empty>}
+          {previousReleases.length > 0 && (
+            <section className="mt-6 flex flex-col gap-2.5" aria-label={t('Versions précédentes')}>
+              <h2 className="m-0 text-[13px] font-medium">{t('Versions précédentes')}</h2>
+              {previousReleases.map((release) => (
+                <PreviousRelease key={release.version} release={release} />
+              ))}
+            </section>
+          )}
           <a className="mt-5 self-start text-[12px] text-iris-text" href={state.allUrl} target="_blank" rel="noreferrer">
             {t('Toutes les versions sur GitHub')}
           </a>
@@ -98,12 +127,20 @@ function UpdatesPage(): JSX.Element {
   )
 }
 
-function Release({ release }: { release: ReleaseNote }): JSX.Element {
-  const blocks = parseNotes(release.body)
-  // Below the rule: how to get the update, said on GitHub, not needed here.
+/** Below the rule: how to get the update, said on GitHub, not needed here. */
+function shownBlocks(body: string): NoteBlock[] {
+  const blocks = parseNotes(body)
   const rule = blocks.findIndex((b) => b.kind === 'rule')
-  const shown = rule === -1 ? blocks : blocks.slice(0, rule)
-  const date = release.date ? new Date(release.date).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : null
+  return rule === -1 ? blocks : blocks.slice(0, rule)
+}
+
+function formatDate(date: string | null): string | null {
+  return date ? new Date(date).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : null
+}
+
+function Release({ release }: { release: ReleaseNote }): JSX.Element {
+  const shown = shownBlocks(release.body)
+  const date = formatDate(release.date)
   return (
     <article data-testid="updates-release" className="rounded-[12px] border border-cream-edge bg-raised p-5 text-[13px] leading-[1.6]">
       <header className="mb-2 flex items-baseline justify-between gap-3">
@@ -117,14 +154,60 @@ function Release({ release }: { release: ReleaseNote }): JSX.Element {
   )
 }
 
+/** A release older than what zak://updates shows: its notes open on click. */
+function PreviousRelease({ release }: { release: ReleaseNote }): JSX.Element {
+  const shown = shownBlocks(release.body)
+  const date = formatDate(release.date)
+  return (
+    <details data-testid="updates-previous-release" className="rounded-[12px] border border-cream-edge bg-raised text-[13px] leading-[1.6]">
+      <summary className="flex items-center gap-2 rounded-[12px] px-4 py-3 text-[12px]">
+        <ToolIcon name="chevron-right" size={15} className="tool-chevron text-cream-sub" />
+        <span className="font-medium">{t('Zak {version}', { version: release.version })}</span>
+        {date && <span className="ml-auto text-[11px] text-cream-sub">{date}</span>}
+      </summary>
+      <div className="border-t border-cream-edge px-5 pt-1 pb-4">
+        {shown.map((block, i) => (
+          <Block key={i} block={block} />
+        ))}
+      </div>
+    </details>
+  )
+}
+
+function SectionPill({ section, children }: { section: Exclude<NoteSection, 'other'>; children: ReactNode }): JSX.Element {
+  const look =
+    section === 'features'
+      ? 'bg-iris-bg text-iris-text'
+      : section === 'fixes'
+        ? 'bg-field text-cream-sub'
+        : 'bg-field text-pink-button dark:text-pink-soft'
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-[0.06em] uppercase ${look}`}>
+      {section === 'breaking' && <ToolIcon name="triangle-alert" size={12} />}
+      {children}
+    </span>
+  )
+}
+
 function Block({ block }: { block: NoteBlock }): JSX.Element | null {
   switch (block.kind) {
-    case 'heading':
+    case 'heading': {
+      const section = classifyNoteSection(block.text.map((part) => part.text).join(''))
+      if (section === 'other') {
+        return (
+          <h3 className="m-0 mt-4 mb-1.5 text-[11px] font-medium tracking-[0.07em] text-cream-sub uppercase">
+            <Text parts={block.text} />
+          </h3>
+        )
+      }
       return (
-        <h3 className="m-0 mt-4 mb-1.5 text-[11px] font-medium tracking-[0.07em] text-cream-sub uppercase">
-          <Text parts={block.text} />
+        <h3 className="m-0 mt-4 mb-1.5" data-section={section}>
+          <SectionPill section={section}>
+            <Text parts={block.text} />
+          </SectionPill>
         </h3>
       )
+    }
     case 'paragraph':
       return (
         <p className="m-0 mb-2">

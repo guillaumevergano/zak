@@ -97,4 +97,30 @@ All three checks must pass before you finish.
   ISC): flat surfaces without shadows, violet for the main action and selections, and the class
   `tool-surface` on their root, which makes them follow Zak's light / dark theme even in the
   overlay view (other popovers stay light there). Their French texts say « tu ».
+- Native right-hand AI sidebar (`src/main/ai/`, `src/shared/ai.ts`, `src/renderer/src/components/ai/`,
+  `Cmd/Ctrl+Shift+A` or toolbar button). Active providers use the user's own subscription, no API
+  key: ChatGPT / Codex (default; a warm `codex app-server` over stdio JSON-RPC, ephemeral read-only
+  threads, ChatGPT sign-in opened in a Zak tab, killed on quit) and Google Gemini (Gemini CLI,
+  `stream-json`, prompt on stdin, Google sign-in in Terminal on macOS via a `.command` script). Both
+  are text-only: no tool, hook or MCP server (`CODEX_LOCKDOWN_ARGS`, the user's MCP servers disabled
+  per thread, `approvalPolicy: 'on-request'` with every request refused; Gemini's lock-down
+  `.gemini/settings.json`), run in the empty `0700` `<userData>/ai-sandbox`, and a turn that starts
+  a tool anyway is stopped (Codex `item/started`, Gemini `tool_use`). CLI tokens never leave the
+  CLIs' own files; CLIs are found outside a Dock-launched app's PATH (`providers/cliBin.ts`); e2e
+  tests only use fakes (`ZAK_CODEX_BIN` / `ZAK_GEMINI_BIN`). Every other provider (Claude, OpenAI API,
+  DeepSeek, Mistral, OpenRouter, Ollama, Custom) is greyed out « Bientôt » (`comingSoon`), its HTTP
+  adapter and `safeStorage`-encrypted BYOK keys (`ai_provider_keys`, never exposed to renderer or
+  `config.json`) kept for later; a `config.json` naming one falls back to Codex. Streaming Markdown (pure React, no raw HTML), cancellation, SQLite history (ephemeral in-memory
+  only in private windows), explicit active-tab sharing toggle, `@` mention multi-tab autocomplete,
+  isolated-world page extraction (`AI_EXTRACT_WORLD_ID = 2005`, hidden elements skipped, internal
+  pages blocked), and per-request nonce prompt-injection fencing.
+- Automatic release notes (`src/main/updates/Updater.ts`, `src/shared/updates.ts`, `zak://updates`):
+  bundles `release-notes/*.md` via `virtual:release-notes` for offline fallback and previous-version
+  history, merges with GitHub Releases, opens `zak://updates/?updated=1` automatically once per
+  newly installed version (`lastSeenVersion`, excluded from session restore), and renders structured
+  non-HTML Markdown sections.
+- Performance benchmark: `node scripts/bench.mjs` measures hot SQLite paths (`HistoryStore` and
+  `FavoritesStore`). Navigation/popup/chrome security guards live in
+  `src/main/tabs/navigationGuards.ts`, `src/main/windows/chromeGuards.ts`, and
+  `src/main/sidebar/iconUrl.ts`.
 - DRM streaming can't be tested in development or in your own builds (it needs the signed release).

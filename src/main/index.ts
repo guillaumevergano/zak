@@ -1,5 +1,6 @@
 import { enabledTools } from '@shared/tools'
 import { appearanceCss } from '@shared/appearance'
+import { shouldShowPostUpdateNotes } from '@shared/updates'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, components, dialog, ipcMain, nativeTheme, shell, webContents, type IpcMainInvokeEvent } from 'electron'
@@ -77,6 +78,10 @@ import { showSplash } from './windows/Splash'
 import { Updater } from './updates/Updater'
 import { installShortcuts } from './shortcuts/Shortcuts'
 import { openDatabase } from './store/db'
+import { AiController } from './ai/AiController'
+import { AiKeyStore } from './ai/AiKeyStore'
+import { SqliteAiConversationStore } from './ai/AiConversationStore'
+import { ProviderRegistry } from './ai/providers/registry'
 import { FavoritesStore } from './store/favorites'
 import { HistoryStore } from './store/history'
 import { DownloadsStore } from './store/downloads'
@@ -188,9 +193,10 @@ interface Services {
   recordings: Recordings
   media: MediaController
   miniPlayer: MiniPlayer
+  ai: AiController
 }
 
-function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media, miniPlayer }: Services): void {
+function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media, miniPlayer, ai }: Services): void {
   const windowOf = (event: IpcMainInvokeEvent | Electron.IpcMainEvent) => {
     const handle = windows.fromWebContents(event.sender)
     if (!handle) throw new Error('IPC from unknown window')
@@ -241,7 +247,10 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('favorites:add', (_e, input) => sidebar.change(() => favorites.addFavorite(input, undefined, input.row)))
   handle('favorites:addFromTab', (e, tabId, folderId, index, row) => sidebar.addFromTab(windowOf(e), tabId, folderId, index, row))
   handle('favorites:update', (_e, id, input) => sidebar.change(() => favorites.updateFavorite(id, input)))
-  handle('favorites:fetchIcon', (_e, url) => fetchSiteIcon(url))
+  handle('favorites:fetchIcon', (e, url) => {
+    windowOf(e) // Zak's own interface only: this fetches from the main process.
+    return fetchSiteIcon(url)
+  })
   handle('favorites:remove', (_e, id) => sidebar.removeFavorite(id))
   handle('favorites:move', (_e, id, folderId, index, row) => sidebar.change(() => favorites.moveFavorite(id, folderId, index, row)))
   handle('favorites:open', (e, id, disposition) => sidebar.open(windowOf(e), id, disposition))
@@ -325,6 +334,25 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('miniplayer:action', (e, action) => miniPlayer.act(e.sender, action))
   handle('miniplayer:seek', (e, time) => miniPlayer.seek(e.sender, time))
   handle('miniplayer:position', (e) => miniPlayer.position(e.sender))
+
+  // AI assistant sidebar: browser windows only (windowOf throws for any other sender).
+  handle('ai:getState', (e) => ai.state(windowOf(e)))
+  handle('ai:setSettings', (e, patch) => ai.setSettings(windowOf(e), patch))
+  handle('ai:setApiKey', (e, providerId, key) => ai.setApiKey(windowOf(e), providerId, key))
+  handle('ai:clearApiKey', (e, providerId) => ai.clearApiKey(windowOf(e), providerId))
+  handle('ai:listModels', (e, providerId) => {
+    windowOf(e)
+    return ai.listModels(providerId)
+  })
+  handle('ai:login', (e, providerId) => ai.login(windowOf(e), providerId))
+  handle('ai:logout', (e, providerId) => ai.logout(windowOf(e), providerId))
+  handle('ai:refreshAuth', (e, providerId) => ai.refreshAuth(windowOf(e), providerId))
+  handle('ai:newConversation', (e) => ai.newConversation(windowOf(e)))
+  handle('ai:selectConversation', (e, id) => ai.selectConversation(windowOf(e), id))
+  handle('ai:deleteConversation', (e, id) => ai.deleteConversation(windowOf(e), id))
+  handle('ai:clearHistory', (e) => ai.clearHistory(windowOf(e)))
+  handle('ai:sendMessage', (e, input) => ai.sendMessage(windowOf(e), input))
+  handle('ai:cancel', (e) => ai.cancel(windowOf(e)))
 }
 
 // The screen recorder's « Son de l'ordinateur » on macOS: system audio through ScreenCaptureKit.
@@ -346,6 +374,7 @@ app.whenReady().then(async () => {
   // Usually instant; on first launch the CDM download takes a few seconds: show why nothing opens.
   let splash: BrowserWindow | null = null
   const splashTimer = setTimeout(() => (splash = showSplash()), 400)
+  const swipeEnabled = twoFingerSwipeEnabled()
   await waitForWidevine()
   clearTimeout(splashTimer)
 
@@ -354,6 +383,8 @@ app.whenReady().then(async () => {
   // Not awaited: the cached lists load in a moment, the first download must not delay the window.
   const safeBrowsing = new SafeBrowsing(() => settings.getGeneral().safeBrowsing)
   void safeBrowsing.start()
+  const guard = safeBrowsing.guard.bind(safeBrowsing)
+  void enableAdBlocker(browsingSession, guard)
   const pip = new PipController(() => settings.getPip())
   const windows = new WindowManager(sessions, pip)
   const miniPlayer = new MiniPlayer(windows)
@@ -365,6 +396,17 @@ app.whenReady().then(async () => {
   const recordTool = new RecordTool(settings, windows, screenshotTool, () => settings.getGeneral().downloadDir)
   windows.recordTool = recordTool
   const db = openDatabase(app.getPath('userData'))
+  // AI assistant sidebar: keys encrypted by the keychain, normal windows' conversations in SQLite.
+  const ai = new AiController({
+    windows,
+    settings,
+    keys: new AiKeyStore(db, keychainCipher, keychainIsSafe),
+    persistent: new SqliteAiConversationStore(db),
+    registry: new ProviderRegistry(undefined, {}, { sandboxDir: join(app.getPath('userData'), 'ai-sandbox'), clientVersion: app.getVersion() }),
+    keychainAvailable: keychainIsSafe
+  })
+  windows.on('window-closing', (handle) => ai.windowClosing(handle))
+  aiController = ai
   const colorsStore = new ColorsStore(db)
   const colorTool = new ColorTool(settings, windows, colorsStore)
   windows.colorTool = colorTool
@@ -387,7 +429,7 @@ app.whenReady().then(async () => {
   TabManager.colorScheme = siteScheme
   // Before the first window: its first page gets the swipe too (a few ms).
   // ZAK_SWIPE: 1 / 0 forces it on / off (e2e tests).
-  TabManager.swipeNavigation = process.env['ZAK_SWIPE'] === '1' || ((await twoFingerSwipeEnabled()) && process.env['ZAK_SWIPE'] !== '0')
+  TabManager.swipeNavigation = process.env['ZAK_SWIPE'] === '1' || ((await swipeEnabled) && process.env['ZAK_SWIPE'] !== '0')
   // Cookie banners answered by Zak (§6.8), in every tab.
   const cookieTool = new CookieTool(() => settings.getTools().cookies)
   TabManager.cookies = cookieTool
@@ -471,6 +513,7 @@ app.whenReady().then(async () => {
       refreshMenu()
     }
     sidebar.broadcast()
+    ai.settingsChanged()
     const css = appearanceCss(settings.getAppearance())
     if (css !== shownAppearance) {
       shownAppearance = css
@@ -499,7 +542,7 @@ app.whenReady().then(async () => {
   downloads.attach(browsingSession, true)
   const passwordStore = new PasswordStore(db, keychainCipher)
   const passwords = new PasswordManager(passwordStore, windows, () => settings.getGeneral().savePasswords && keychainIsSafe())
-  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer })
+  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer, ai })
   // zak://updates: the tab already open is brought back (and read again).
   const updater = new Updater(() => {
     const handle = windows.focusedNormal()
@@ -530,7 +573,6 @@ app.whenReady().then(async () => {
     }
   }
   const refreshMenu = (): void => installAppMenu(windows, menuCommands)
-  refreshMenu()
   recordTool.onChange = refreshMenu
   const profileState = () => ({ current: currentProfile, list: profiles.list() })
   /** The menu lists the profiles; window titles show this one's name once there are several. */
@@ -623,7 +665,7 @@ app.whenReady().then(async () => {
       return null
     },
     'extensions/bar': () => settings.getExtensionBar(),
-    'extensions/setBar': (bar) => sidebar.change(() => settings.setExtensionBar(bar)),
+    'extensions/setBar': (bar) => settings.setExtensionBar(bar),
     'extensions/setEnabled': async ({ id, enabled }) => {
       await extensions.setEnabled(id, enabled)
       return null
@@ -661,7 +703,7 @@ app.whenReady().then(async () => {
       extensionBar: settings.getExtensionBar()
     }),
     'settings/listExtensions': async () => ({ tools: enabledTools(settings.getTools()), extensions: await extensions.list() }),
-    'settings/setExtensionBar': (bar) => sidebar.change(() => settings.setExtensionBar(bar)),
+    'settings/setExtensionBar': (bar) => settings.setExtensionBar(bar),
     'settings/importBookmarks': async () => {
       const result = await dialog.showOpenDialog({
         title: t('Importer des favoris'),
@@ -784,7 +826,11 @@ app.whenReady().then(async () => {
       return sites.permissions()
     },
     'settings/clearData': async ({ period, history: clearHistory, siteData, cache, downloads: clearDownloads }) => {
-      if (clearHistory) history.clear(period)
+      if (clearHistory) {
+        history.clear(period)
+        // The assistant's conversations name the tabs read (titles, addresses) and what they said.
+        ai.clearPersistentHistory(period)
+      }
       if (clearDownloads) downloads.clearHistory(period)
       // Electron can't clear site data or cache by time range: these are always cleared entirely.
       if (siteData) await browsingSession.clearStorageData()
@@ -822,8 +868,6 @@ app.whenReady().then(async () => {
     }
   }
   handleInternalProtocol(browsingSession, internalApi)
-  const guard = safeBrowsing.guard.bind(safeBrowsing)
-  await enableAdBlocker(browsingSession, guard)
   // Private windows (§6.3): internal pages and the built-in ad blocker, but no extensions.
   sessions.onPrivateSession = (ses) => {
     // zak://downloads of a private window lists that window's downloads only.
@@ -837,16 +881,36 @@ app.whenReady().then(async () => {
   const restored = session.launchWindows(settings.getGeneral().startup)
   // A link that launched the app opens after the restored tabs (in the last window), or alone.
   const launchUrls = links.takePending()
+  // After an update, show what the new version brings in a tab, once per installed version.
+  // Saving the version right away ensures it never opens twice; fresh installs just seed it.
+  const currentVersion = app.getVersion()
+  const lastSeenVersion = settings.getLastSeenVersion()
+  const showPostUpdate = shouldShowPostUpdateNotes(currentVersion, lastSeenVersion)
+  if (showPostUpdate || lastSeenVersion !== currentVersion) settings.setLastSeenVersion(currentVersion)
+  const postUpdateUrl = showPostUpdate ? `${UPDATES_PAGE_URL}?updated=1` : null
   if (restored.length > 0) {
     restored.forEach((tabs, i) => {
-      const opened = i === restored.length - 1 ? launchUrls : []
-      const added = opened.map((url, j) => ({ url, title: url, pinned: false, active: j === 0 }))
+      const last = i === restored.length - 1
+      const opened = last ? launchUrls : []
+      const notes = last && postUpdateUrl !== null
+      const added = [
+        ...opened.map((url, j) => ({ url, title: url, pinned: false, active: !notes && j === 0 })),
+        ...(notes && postUpdateUrl ? [{ url: postUpdateUrl, title: t('Nouveautés de Zak'), pinned: false, active: true }] : [])
+      ]
       const kept = added.length > 0 ? tabs.map((tab) => ({ ...tab, active: false })) : tabs
       windows.create([], { tabs: [...kept, ...added] })
     })
-  } else if (launchUrls.length === 0 && shouldWelcome(settings)) {
+  } else if (launchUrls.length === 0 && postUpdateUrl === null && shouldWelcome(settings)) {
     settings.setOnboarded()
     windows.create([WELCOME_PAGE_URL])
+  } else if (postUpdateUrl !== null) {
+    // The new tab (or the links that launched Zak) behind the release notes, which come in front.
+    const tabs = [
+      ...launchUrls.map((url) => ({ url, title: url, pinned: false, active: false })),
+      ...(launchUrls.length === 0 ? [{ url: NEWTAB_PAGE_URL, title: t('Nouvel onglet'), pinned: false, active: false }] : []),
+      { url: postUpdateUrl, title: t('Nouveautés de Zak'), pinned: false, active: true }
+    ]
+    windows.create([], { tabs })
   } else windows.create(launchUrls)
   links.start((urls) => windows.openFromSystem(urls))
   // Closed only now: on Windows/Linux, no window at all would quit the app.
@@ -860,9 +924,13 @@ app.whenReady().then(async () => {
 // Quitting while a tab's CDP setup is in flight would hang the process (userAgent.ts): let it finish.
 let quitting = false
 let sessionRestore: SessionRestore | null = null
+/** Kept for quitting: the warm `codex app-server` must not outlive Zak. */
+let aiController: AiController | null = null
 app.on('before-quit', (event) => {
   // Saved before the windows start closing (each close would drop its tabs from the session).
   sessionRestore?.freeze()
+  aiController?.dispose()
+  aiController = null
   if (quitting) return
   event.preventDefault()
   quitting = true

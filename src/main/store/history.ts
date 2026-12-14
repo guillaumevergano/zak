@@ -17,6 +17,11 @@ const PERIOD_MS: Record<Exclude<ClearPeriod, 'all'>, number> = {
   month: 28 * 86_400_000
 }
 
+/** Where a « clear » period starts (0: everything). */
+export function periodStart(period: ClearPeriod, now = Date.now()): number {
+  return period === 'all' ? 0 : now - PERIOD_MS[period]
+}
+
 /** Only real web pages are recorded: not internal pages, about:, data:, extensions… */
 export function isRecordable(url: string): boolean {
   return /^https?:\/\//i.test(url)
@@ -41,6 +46,9 @@ const siteOf = (url: string): string | null => {
   }
 }
 
+/** Replace the trailing slash with its next ASCII character for an exact, exclusive prefix bound. */
+const siteEnd = (site: string): string => site.slice(0, -1) + String.fromCharCode(site.charCodeAt(site.length - 1) + 1)
+
 /** LIKE pattern for a user query (%, _ and \ taken literally). */
 const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
@@ -49,7 +57,46 @@ const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, (c) =>
  * Private windows never write here.
  */
 export class HistoryStore {
-  constructor(private readonly db: Db) {}
+  private readonly stmtSiteFavicon
+  private readonly stmtUpsertVisit
+  private readonly stmtSetTitle
+  private readonly stmtSetFaviconUrl
+  private readonly stmtSetFaviconSite
+  private readonly stmtSuggest
+  private readonly stmtSearch
+  private readonly stmtRecent
+
+  constructor(private readonly db: Db) {
+    this.stmtSiteFavicon = db.prepare<[string, string], { favicon: string }>(
+      `SELECT favicon FROM history WHERE favicon IS NOT NULL AND url >= ? AND url < ?
+       ORDER BY visited_at DESC LIMIT 1`
+    )
+    this.stmtUpsertVisit = db.prepare(
+      `INSERT INTO history (url, title, favicon, visited_at, visit_count) VALUES (?, ?, ?, ?, 1)
+       ON CONFLICT(url) DO UPDATE SET visited_at = excluded.visited_at, visit_count = visit_count + 1,
+         title = COALESCE(excluded.title, history.title), favicon = COALESCE(history.favicon, excluded.favicon)`
+    )
+    this.stmtSetTitle = db.prepare('UPDATE history SET title = ? WHERE url = ?')
+    this.stmtSetFaviconUrl = db.prepare('UPDATE history SET favicon = ? WHERE url = ?')
+    this.stmtSetFaviconSite = db.prepare('UPDATE history SET favicon = ? WHERE favicon IS NULL AND url >= ? AND url < ?')
+    this.stmtSuggest = db.prepare<[string, string, string, string, string, string, number, number], HistoryRow>(
+      `SELECT *,
+         (CASE WHEN url LIKE 'http://' || ? ESCAPE '\\' OR url LIKE 'https://' || ? ESCAPE '\\'
+                OR url LIKE 'http://www.' || ? ESCAPE '\\' OR url LIKE 'https://www.' || ? ESCAPE '\\'
+               THEN 1 ELSE 0 END) AS prefix_match
+       FROM history
+       WHERE url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\'
+       ORDER BY prefix_match DESC, visit_count * 1.0 / (1 + (? - visited_at) / 86400000.0) DESC
+       LIMIT ?`
+    )
+    this.stmtSearch = db.prepare<[string, string, string, number | null, number | null, number], HistoryRow>(
+      `SELECT * FROM history
+       WHERE (? = '' OR title LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')
+         AND (? IS NULL OR visited_at < ?)
+       ORDER BY visited_at DESC LIMIT ?`
+    )
+    this.stmtRecent = db.prepare<[], HistoryRow>('SELECT * FROM history ORDER BY visited_at DESC LIMIT 200')
+  }
 
   /**
    * A new page starts with the icon last seen on its site: single-page apps (YouTube, X…) change
@@ -58,21 +105,8 @@ export class HistoryStore {
   recordVisit(url: string, title: string | null, now = Date.now()): void {
     if (!isRecordable(url)) return
     const site = siteOf(url)
-    const known = site
-      ? (this.db
-          .prepare(
-            `SELECT favicon FROM history WHERE favicon IS NOT NULL AND substr(url, 1, length(?)) = ?
-             ORDER BY visited_at DESC LIMIT 1`
-          )
-          .get(site, site) as { favicon: string } | undefined)
-      : undefined
-    this.db
-      .prepare(
-        `INSERT INTO history (url, title, favicon, visited_at, visit_count) VALUES (?, ?, ?, ?, 1)
-         ON CONFLICT(url) DO UPDATE SET visited_at = excluded.visited_at, visit_count = visit_count + 1,
-           title = COALESCE(excluded.title, history.title), favicon = COALESCE(history.favicon, excluded.favicon)`
-      )
-      .run(url, title || null, known?.favicon ?? null, now)
+    const known = site ? this.stmtSiteFavicon.get(site, siteEnd(site)) : undefined
+    this.stmtUpsertVisit.run(url, title || null, known?.favicon ?? null, now)
   }
 
   /**
@@ -93,26 +127,21 @@ export class HistoryStore {
   }
 
   setTitle(url: string, title: string): void {
-    if (title) this.db.prepare('UPDATE history SET title = ? WHERE url = ?').run(title, url)
+    if (title) this.stmtSetTitle.run(title, url)
   }
 
   /** The page's icon, also given to its site's pages that have none (imported, or reached in-page). */
   setFavicon(url: string, favicon: string): void {
-    this.db.prepare('UPDATE history SET favicon = ? WHERE url = ?').run(favicon, url)
+    this.stmtSetFaviconUrl.run(favicon, url)
     const site = siteOf(url)
-    if (site) this.db.prepare('UPDATE history SET favicon = ? WHERE favicon IS NULL AND substr(url, 1, length(?)) = ?').run(favicon, site, site)
+    if (site) this.stmtSetFaviconSite.run(favicon, site, siteEnd(site))
   }
 
   /** Newest first; `query` matches the title or the URL; `before` pages through older entries. */
   search(query: string, before: number | null = null, limit = 100): HistoryEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM history
-         WHERE (? = '' OR title LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')
-           AND (? IS NULL OR visited_at < ?)
-         ORDER BY visited_at DESC LIMIT ?`
-      )
-      .all(query.trim(), likePattern(query.trim()), likePattern(query.trim()), before, before, limit) as HistoryRow[]
+    const text = query.trim()
+    const pattern = likePattern(text)
+    const rows = this.stmtSearch.all(text, pattern, pattern, before, before, limit)
     return rows.map(toEntry)
   }
 
@@ -125,28 +154,22 @@ export class HistoryStore {
     if (query === '') return []
     const bare = query.replace(/^https?:\/\//, '').replace(/^www\./, '')
     const prefix = `${bare.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-    const rows = this.db
-      .prepare(
-        `SELECT *,
-           (CASE WHEN url LIKE 'http://' || ? ESCAPE '\\' OR url LIKE 'https://' || ? ESCAPE '\\'
-                  OR url LIKE 'http://www.' || ? ESCAPE '\\' OR url LIKE 'https://www.' || ? ESCAPE '\\'
-                 THEN 1 ELSE 0 END) AS prefix_match
-         FROM history
-         WHERE url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\'
-         ORDER BY prefix_match DESC, visit_count * 1.0 / (1 + (? - visited_at) / 86400000.0) DESC
-         LIMIT ?`
-      )
-      .all(prefix, prefix, prefix, prefix, likePattern(bare), likePattern(query), Date.now(), limit) as HistoryRow[]
+    const rows = this.stmtSuggest.all(prefix, prefix, prefix, prefix, likePattern(bare), likePattern(query), Date.now(), limit)
     return rows.map(toEntry)
   }
 
   /** Most recent pages, one per host (new tab page « Récemment »). */
   recentByHost(limit = 4): HistoryEntry[] {
-    const rows = this.db.prepare('SELECT * FROM history ORDER BY visited_at DESC LIMIT 200').all() as HistoryRow[]
+    const rows = this.stmtRecent.all()
     const seen = new Set<string>()
     const result: HistoryEntry[] = []
     for (const row of rows) {
-      const host = new URL(row.url).host
+      let host: string
+      try {
+        host = new URL(row.url).host
+      } catch {
+        continue
+      }
       if (seen.has(host)) continue
       seen.add(host)
       result.push(toEntry(row))

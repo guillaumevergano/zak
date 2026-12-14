@@ -1,3 +1,4 @@
+import { UPDATES_PAGE_URL } from '@shared/ipc'
 import type { SessionStore, SessionTab, SessionWindow } from '../store/sessions'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 
@@ -93,8 +94,8 @@ export class SessionRestore {
 function snapshot(handle: BrowserWindowHandle): SessionTab[] {
   const { tabs, activeId, groups, splits } = handle.tabs.getState()
   return tabs
-    // The favorites' tabs open again from their tiles.
-    .filter((t) => t.url !== '' && !t.url.startsWith('zak://newtab') && t.favoriteId === null)
+    // The favorites' tabs open again from their tiles; the post-update notes open once.
+    .filter((t) => t.url !== '' && !t.url.startsWith('zak://newtab') && t.favoriteId === null && !t.url.startsWith(`${UPDATES_PAGE_URL}?updated=1`))
     .map((t) => {
       const split = splits.find((s) => s.tabs.includes(t.id))
       return {

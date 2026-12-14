@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type { Server } from 'node:http'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { firstChrome, forceClose, serve } from './helpers'
+import { appEnv, firstChrome, forceClose, serve } from './helpers'
 
 const root = join(__dirname, '../..')
 const electronPath = require('electron') as unknown as string
@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   app = await electron.launch({
     executablePath: electronPath,
     args: [root],
-    env: { ...process.env, ZAK_USER_DATA: profile, ZAK_LANG: 'fr', ZAK_E2E: '1' }
+    env: { ...appEnv(), ZAK_USER_DATA: profile, ZAK_LANG: 'fr', ZAK_E2E: '1' }
   })
   chrome = await firstChrome(app)
   await expect(chrome.getByTestId('tab')).toHaveCount(1)

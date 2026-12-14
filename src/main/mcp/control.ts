@@ -1,6 +1,5 @@
 import type { GeneralSettings } from '@shared/types'
 import { DEFAULT_COLORS, DEFAULT_FONTS } from '@shared/appearance'
-import { toUrl } from '@shared/url'
 import { TabManager } from '../tabs/TabManager'
 import type { FavoritesStore } from '../store/favorites'
 import type { SettingsStore } from '../store/settings'
@@ -10,6 +9,7 @@ import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManage
 import { present } from '../windows/quietMode'
 import type { ExtensionsHost } from '../extensions/ExtensionsHost'
 import { extensionGuide } from './extensionGuide'
+import { mcpFavoriteUrl, mcpTabUrl } from './urls'
 import type { McpSettings, ZakControl } from './ZakMcpServer'
 
 /** How long load_extension waits for the user's answer (under the agents' own 60 s limit per call). */
@@ -46,7 +46,7 @@ export function zakControl(deps: {
       }),
     openTab: (url, background) => {
       // Created on its address: the Chrome identity of the tab is set before the first request.
-      return windows.focusedNormal().tabs.create(toUrl(url, TabManager.searchEngine()), { active: !background }).id
+      return windows.focusedNormal().tabs.create(mcpTabUrl(url, TabManager.searchEngine()), { active: !background }).id
     },
     closeTabs: (ids) => {
       let closed = 0
@@ -76,11 +76,11 @@ export function zakControl(deps: {
     },
     favorites: () => ({ folders: favorites.folders(), favorites: favorites.favorites().map(({ favicon: _icon, image: _image, ...f }) => f) }),
     addFavorite: ({ url, title, emoji, folder }) => {
+      const href = mcpFavoriteUrl(url) // before anything changes: a refused address creates no folder
       let folderId: string | null = null
       if (folder) {
         folderId = favorites.folders().find((f) => f.name.toLowerCase() === folder.toLowerCase())?.id ?? favorites.addFolder({ name: folder, emoji: '📁' })
       }
-      const href = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`
       const id = favorites.addFavorite({ title, url: href, emoji, folderId })
       sidebar.broadcast()
       return id

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useDndContext, useDroppable } from '@dnd-kit/core'
 import { rectSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -25,6 +25,7 @@ const FOLD_WIDTH = 96
 const COLUMNS = 5
 const TILE_MIN = 28
 const TILE_GAP = 10
+const NO_FAVORITES: FavoriteInfo[] = []
 
 /** Tiles per row: 5, fewer when the sidebar is narrow (a tile stays at least 28 px). */
 export function mosaicColumns(width: number): number {
@@ -77,20 +78,27 @@ function useFoldAnimation(collapsed: boolean | null): { shown: boolean; phase: '
  */
 export function Sidebar(): JSX.Element {
   const sidebar = useBrowserStore((s) => s.sidebar)
-  const activeTab = useBrowserStore(selectActiveTab)
+  const activeFavoriteId = useBrowserStore((s) => selectActiveTab(s)?.favoriteId ?? undefined)
+  const favorites = sidebar?.favorites
+  const byFolder = useMemo(() => {
+    const groups = new Map<string | null, FavoriteInfo[]>()
+    for (const favorite of favorites ?? NO_FAVORITES) {
+      const group = groups.get(favorite.folderId)
+      if (group) group.push(favorite)
+      else groups.set(favorite.folderId, [favorite])
+    }
+    return groups
+  }, [favorites])
   const asideRef = useRef<HTMLElement>(null)
   const { shown: collapsed, phase, gliding } = useFoldAnimation(sidebar?.layout.collapsed ?? null)
   if (!sidebar) return <aside className="no-drag w-[300px] shrink-0" />
 
-  const { folders, favorites, layout } = sidebar
+  const { folders, layout } = sidebar
   const fading = phase === 'out'
   const content = {
     opacity: fading ? 0 : 1,
     transition: `opacity ${fading ? FADE_OUT_MS : FADE_IN_MS}ms var(--ease-calm)`
   }
-  // The favorite whose own tab is shown (CLAUDE.md §6.2).
-  const activeId = activeTab?.favoriteId ?? undefined
-  const inFolder = (folderId: string | null): FavoriteInfo[] => favorites.filter((f) => f.folderId === folderId)
   // Narrow: the folders as icons, fewer tiles per row (CLAUDE.md §6.2).
   const iconsOnly = collapsed || layout.width < NARROW_WIDTH
   const columns = collapsed ? 1 : mosaicColumns(layout.width)
@@ -117,7 +125,7 @@ export function Sidebar(): JSX.Element {
       className="no-drag relative flex shrink-0 flex-col bg-frame text-frame-text"
     >
       <div style={content} className={`no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 ${collapsed ? 'px-2.5' : 'px-4'}`}>
-        <RootMosaic favorites={inFolder(null)} activeId={activeId} collapsed={collapsed} columns={columns} />
+        <RootMosaic favorites={byFolder.get(null) ?? NO_FAVORITES} activeId={activeFavoriteId} collapsed={collapsed} columns={columns} />
 
         <div className="my-4 h-px shrink-0 bg-frame-line" />
 
@@ -127,8 +135,8 @@ export function Sidebar(): JSX.Element {
               <FolderSection
                 key={folder.id}
                 folder={folder}
-                favorites={inFolder(folder.id)}
-                activeId={activeId}
+                favorites={byFolder.get(folder.id) ?? NO_FAVORITES}
+                activeId={activeFavoriteId}
                 collapsed={iconsOnly}
                 columns={columns}
               />
@@ -262,9 +270,9 @@ function FolderSection(props: {
 }
 
 /** Opens the favorite editor for the current page, filed in `folderId`. */
-function useAddCurrentPage(folderId: string | null, row?: number): (e: MouseEvent<HTMLButtonElement>) => void {
-  const tab = useBrowserStore(selectActiveTab)
-  return (e) =>
+function addCurrentPage(folderId: string | null, row?: number): (e: MouseEvent<HTMLButtonElement>) => void {
+  return (e) => {
+    const tab = selectActiveTab(useBrowserStore.getState())
     void api.invoke('overlay:open', {
       kind: 'favorite-editor',
       anchor: rectOf(e.currentTarget),
@@ -278,12 +286,13 @@ function useAddCurrentPage(folderId: string | null, row?: number): (e: MouseEven
         row
       }
     })
+  }
 }
 
 /** An open folder's favorites, one row each (icon + title). Also a drop zone. */
 function FolderList(props: { folderId: string; favorites: FavoriteInfo[]; activeId: string | undefined }): JSX.Element {
   const { setNodeRef, isOver } = useDroppable({ id: dndId('zone', props.folderId) })
-  const add = useAddCurrentPage(props.folderId)
+  const add = addCurrentPage(props.folderId)
 
   if (props.favorites.length === 0) {
     return (
@@ -412,7 +421,7 @@ function MosaicRow(props: {
 
 /** « + » in a row's next free place, shown while the pointer is over that row: adds the current page to it. */
 function AddTile({ row, shown }: { row: number; shown: boolean }): JSX.Element {
-  const add = useAddCurrentPage(null, row)
+  const add = addCurrentPage(null, row)
   return (
     <button
       data-testid="add-favorite"
@@ -456,7 +465,7 @@ function Mosaic(props: {
   showAdd: boolean
 }): JSX.Element {
   const { setNodeRef, isOver } = useDroppable({ id: dndId('zone', props.zone) })
-  const add = useAddCurrentPage(props.folderId)
+  const add = addCurrentPage(props.folderId)
 
   return (
     <div
@@ -607,23 +616,44 @@ export function TileIcon(props: {
 /** Drag the sidebar's edge next to the page: 140–380 px, saved on release; much narrower folds it (icons only). */
 function ResizeHandle({ aside, side }: { aside: React.RefObject<HTMLElement | null>; side: SidebarSide }): JSX.Element {
   const setLayout = useBrowserStore((s) => s.setSidebarLayout)
+  const cleanup = useRef<(() => void) | null>(null)
+  useEffect(() => () => cleanup.current?.(), [])
 
   const start = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const el = aside.current
     if (!el) return
     e.preventDefault()
+    cleanup.current?.()
+    const pointerId = e.pointerId
     const { left, right } = el.getBoundingClientRect()
     const raw = (x: number): number => (side === 'left' ? x - left : right - x)
     const layoutAt = (x: number): { width?: number; collapsed: boolean } =>
       raw(x) < FOLD_WIDTH ? { collapsed: true } : { width: Math.round(Math.min(Math.max(raw(x), MIN_WIDTH), MAX_WIDTH)), collapsed: false }
-    const move = (ev: PointerEvent): void => setLayout(layoutAt(ev.clientX), false)
-    const up = (ev: PointerEvent): void => {
+    const stop = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      cleanup.current = null
+    }
+    const move = (ev: PointerEvent): void => {
+      if (ev.pointerId !== pointerId) return
+      const layout = layoutAt(ev.clientX)
+      // Folding unmounts the handle, so save at the threshold rather than waiting for pointerup.
+      if (layout.collapsed) stop()
+      setLayout(layout, layout.collapsed)
+    }
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== pointerId) return
+      stop()
       setLayout(layoutAt(ev.clientX), true)
     }
+    const cancel = (ev: PointerEvent): void => {
+      if (ev.pointerId === pointerId) stop()
+    }
+    cleanup.current = stop
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
   }
 
   return (

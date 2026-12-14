@@ -201,6 +201,12 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
           accelerator: 'CmdOrCtrl+B',
           click: onWindow((h) => windows.send(h, 'sidebar:toggle', null))
         },
+        {
+          id: 'toggle-ai',
+          label: t('Assistant IA'),
+          accelerator: 'CmdOrCtrl+Shift+A',
+          click: onWindow((h) => windows.send(h, 'ai:toggle', null))
+        },
         { type: 'separator' },
         { label: t('Taille réelle'), accelerator: 'CmdOrCtrl+0', click: onActiveTab((wc) => zoom.change(wc, 0)) },
         { label: t('Zoom avant'), accelerator: 'CmdOrCtrl+Plus', click: onActiveTab((wc) => zoom.change(wc, 1)) },

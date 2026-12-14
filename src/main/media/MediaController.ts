@@ -26,12 +26,28 @@ const safeImage = (url: string | null): string | null => (url && /^(https:|data:
  */
 export class MediaController {
   /** Per window: the tab shown, and what was last sent (to send only changes). */
-  private shown = new Map<BrowserWindowHandle, { tabId: number; sent: string }>()
+  private readonly shown = new Map<BrowserWindowHandle, { state: MediaState; sent: string }>()
   /** When each tab started making sound (the last one wins). */
-  private audibleSince = new Map<number, number>()
+  private readonly audibleSince = new Map<number, number>()
+  private readonly closing = new WeakSet<BrowserWindowHandle>()
+  private readonly polls = new WeakMap<BrowserWindowHandle, {
+    result: Promise<MediaState | null>
+    refresh?: Promise<MediaState | null>
+  }>()
+  private timer: NodeJS.Timeout | null = null
 
   constructor(private readonly windows: WindowManager) {
-    setInterval(() => void this.pollAll(), POLL_MS).unref()
+    // This includes tab creation, removal, navigation and Electron's audio-state-changed.
+    windows.on('tabs-changed', (handle) => {
+      this.pruneAudible()
+      void this.poll(handle)
+    })
+    windows.on('window-closing', (handle) => {
+      this.closing.add(handle)
+      this.shown.delete(handle)
+      this.pruneAudible()
+      this.updateTimer()
+    })
   }
 
   state(handle: BrowserWindowHandle): Promise<MediaState | null> {
@@ -39,7 +55,7 @@ export class MediaController {
   }
 
   async act(handle: BrowserWindowHandle, action: MediaAction): Promise<void> {
-    const tabId = this.shown.get(handle)?.tabId
+    const tabId = this.shown.get(handle)?.state.tabId
     const wc = tabId !== undefined ? handle.tabs.get(tabId) : undefined
     if (!wc || wc.isDestroyed() || tabId === undefined) return
     if (action === 'show') handle.tabs.activate(tabId)
@@ -50,24 +66,57 @@ export class MediaController {
   }
 
   async setVolume(handle: BrowserWindowHandle, volume: number): Promise<void> {
-    const tabId = this.shown.get(handle)?.tabId
+    const tabId = this.shown.get(handle)?.state.tabId
     const wc = tabId !== undefined ? handle.tabs.get(tabId) : undefined
     if (!wc || wc.isDestroyed() || !Number.isFinite(volume)) return
     await wc.executeJavaScript(volumeScript(volume)).catch(() => false)
-    if (volume > 0 && wc.isAudioMuted()) wc.setAudioMuted(false)
+    if (volume > 0 && !wc.isDestroyed() && wc.isAudioMuted()) wc.setAudioMuted(false)
     await this.poll(handle)
   }
 
-  private async pollAll(): Promise<void> {
-    for (const handle of this.windows.all()) await this.poll(handle)
+  private isLive(handle: BrowserWindowHandle): boolean {
+    return !this.closing.has(handle) && !handle.window.isDestroyed()
+  }
+
+  private pruneAudible(): void {
+    if (this.audibleSince.size === 0) return
+    const handles = this.windows.all().filter((handle) => this.isLive(handle))
+    for (const id of this.audibleSince.keys()) {
+      if (!handles.some((handle) => handle.tabs.get(id)?.isDestroyed() === false)) this.audibleSince.delete(id)
+    }
+  }
+
+  private updateTimer(): void {
+    if (this.shown.size > 0 || this.audibleSince.size > 0) {
+      this.timer ??= setInterval(() => {
+        this.pruneAudible()
+        for (const handle of this.shown.keys()) {
+          if (!this.isLive(handle)) this.shown.delete(handle)
+        }
+        for (const handle of this.windows.all()) void this.poll(handle, false)
+        this.updateTimer()
+      }, POLL_MS).unref()
+    } else if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+  }
+
+  private poll(handle: BrowserWindowHandle, refresh = true): Promise<MediaState | null> {
+    if (!this.isLive(handle)) return Promise.resolve(null)
+    const pending = this.polls.get(handle)
+    if (pending) {
+      // Slow pages should have one read in flight. A tab or user action can request one follow-up.
+      if (!refresh) return pending.result
+      return (pending.refresh ??= pending.result.then(() => this.poll(handle)))
+    }
+    const result = this.readWindow(handle).finally(() => this.polls.delete(handle))
+    this.polls.set(handle, { result })
+    return result
   }
 
   /** Picks the window's playing tab, reads it, and tells the sidebar when something changed. */
-  private async poll(handle: BrowserWindowHandle): Promise<MediaState | null> {
-    if (handle.window.isDestroyed()) {
-      this.shown.delete(handle)
-      return null
-    }
+  private async readWindow(handle: BrowserWindowHandle): Promise<MediaState | null> {
     const pages = handle.tabs.webContentsList()
     const now = Date.now()
     for (const wc of pages) {
@@ -77,41 +126,50 @@ export class MediaController {
     }
     const audible = pages.filter((wc) => this.audibleSince.has(wc.id)).sort((a, b) => this.audibleSince.get(b.id)! - this.audibleSince.get(a.id)!)
     const previous = this.shown.get(handle)
-    const candidates = [...audible, ...pages.filter((wc) => wc.id === previous?.tabId && !this.audibleSince.has(wc.id))]
+    const candidates = [...audible, ...pages.filter((wc) => wc.id === previous?.state.tabId && !this.audibleSince.has(wc.id))]
+    this.updateTimer()
 
     let state: MediaState | null = null
     for (const wc of candidates) {
       state = await this.read(handle, wc)
       if (state) break
     }
-    const sent = JSON.stringify(state)
-    if (sent !== previous?.sent) this.windows.send(handle, 'media:state', state)
-    if (state) this.shown.set(handle, { tabId: state.tabId, sent })
-    else this.shown.delete(handle)
+    if (!this.isLive(handle)) return null
+    if (state) {
+      const sent = JSON.stringify(state)
+      if (sent !== previous?.sent) this.windows.send(handle, 'media:state', state)
+      this.shown.set(handle, { state, sent })
+    } else if (previous) {
+      this.windows.send(handle, 'media:state', null)
+      this.shown.delete(handle)
+    }
+    this.updateTimer()
     return state
   }
 
   private async read(handle: BrowserWindowHandle, wc: WebContents): Promise<MediaState | null> {
     if (wc.isDestroyed()) return null
     const page = (await wc.executeJavaScript(STATE_SCRIPT).catch(() => null)) as PageMedia | null
+    if (wc.isDestroyed()) return null
     const audible = wc.isCurrentlyAudible()
     // Nothing to control any more: no player in the page, and no sound (a sound of its own, a call…).
     if (!audible && !page?.media) return null
-    const tab = handle.tabs.getState().tabs.find((t) => t.id === wc.id)
+    const tab = handle.tabs.snapshot(wc.id)
+    if (!tab) return null
     const title = typeof page?.title === 'string' ? page.title.trim() : ''
     const artist = typeof page?.artist === 'string' ? page.artist.trim() : ''
     let site = ''
     try {
-      site = new URL(wc.getURL()).hostname.replace(/^www\./, '')
+      site = new URL(tab.url).hostname.replace(/^www\./, '')
     } catch {
       /* not an address with a host */
     }
     const actions = Array.isArray(page?.actions) ? page.actions : []
     return {
       tabId: wc.id,
-      title: title || tab?.title || wc.getTitle() || site,
+      title: title || tab.title || site,
       subtitle: artist || site,
-      artwork: safeImage(typeof page?.artwork === 'string' ? page.artwork : null) ?? safeImage(tab?.favicon ?? null),
+      artwork: safeImage(typeof page?.artwork === 'string' ? page.artwork : null) ?? safeImage(tab.favicon),
       // The page knows best (the sound stops a moment after a pause); a sound without a player, only the sound.
       playing: page?.media ? page.playing === true : audible,
       canPrevious: actions.includes('previoustrack'),

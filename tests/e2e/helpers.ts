@@ -8,6 +8,16 @@ import { _electron as electron, expect, type ElectronApplication, type Page } fr
 const root = join(__dirname, '../..')
 const electronPath = require('electron') as unknown as string
 
+/**
+ * The environment the app is launched with: ours, minus ELECTRON_RUN_AS_NODE. Terminals of
+ * Electron-based editors set it, and Electron would then start as plain Node and refuse
+ * Playwright's `--remote-debugging-port=0` (« bad option »).
+ */
+export function appEnv(): NodeJS.ProcessEnv {
+  const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env
+  return env
+}
+
 /** Launches the built app on a fresh profile (or `profile`, to relaunch on the same one). */
 export async function launch(
   name: string,
@@ -22,7 +32,7 @@ export async function launch(
   const app = await electron.launch({
     executablePath: electronPath,
     args: [root],
-    env: { ...process.env, ZAK_USER_DATA: dir, ZAK_PROFILES_DIR: profiles, ZAK_E2E: '1', ZAK_LANG: 'fr', ...env },
+    env: { ...appEnv(), ZAK_USER_DATA: dir, ZAK_PROFILES_DIR: profiles, ZAK_E2E: '1', ZAK_LANG: 'fr', ...env },
     colorScheme
   })
   try {

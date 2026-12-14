@@ -20,6 +20,7 @@ import type { BrandFolder, BrandKit, BrandKitSummary, ColorFormat, SavedColor } 
 import type { RecordingsPageState, RecordingUpload, ShareAccount } from './recordings'
 import type { MediaAction, MediaState } from './media'
 import type { UpdatesState } from './updates'
+import type { AiProviderId, AiSendMessageInput, AiSettings, AiSidebarState, AiStreamEvent } from './ai'
 import type {
   MiniPlayerAction,
   MiniPlayerState,
@@ -228,6 +229,30 @@ export interface InvokeChannels {
   'miniplayer:seek': { args: [time: number]; result: void }
   /** Its window's position, as a drag starts. */
   'miniplayer:position': { args: []; result: [number, number] | null }
+
+  /** AI assistant sidebar (src/main/ai/): everything this window's sidebar shows. Never an API key. */
+  'ai:getState': { args: []; result: AiSidebarState }
+  'ai:setSettings': { args: [patch: Partial<AiSettings>]; result: AiSidebarState }
+  /** The key is encrypted at once (system keychain); only its masked hint comes back. */
+  'ai:setApiKey': { args: [providerId: AiProviderId, key: string]; result: AiSidebarState }
+  'ai:clearApiKey': { args: [providerId: AiProviderId]; result: AiSidebarState }
+  /** The provider's models (Ollama: the installed ones), added to its list. */
+  'ai:listModels': { args: [providerId: AiProviderId]; result: string[] }
+  /** Subscription providers (ChatGPT / Codex, Gemini): starts the provider's own sign-in. */
+  'ai:login': { args: [providerId: AiProviderId]; result: AiSidebarState }
+  'ai:logout': { args: [providerId: AiProviderId]; result: AiSidebarState }
+  /** Reads the subscription account again (installed? signed in?). */
+  'ai:refreshAuth': { args: [providerId: AiProviderId]; result: AiSidebarState }
+  /** A new conversation starts with the next question. */
+  'ai:newConversation': { args: []; result: AiSidebarState }
+  'ai:selectConversation': { args: [id: string]; result: AiSidebarState }
+  'ai:deleteConversation': { args: [id: string]; result: AiSidebarState }
+  /** Every conversation of this window's kind (normal windows, or this private window). */
+  'ai:clearHistory': { args: []; result: AiSidebarState }
+  /** Starts an answer; it streams in `ai:stream` events. */
+  'ai:sendMessage': { args: [input: AiSendMessageInput]; result: { conversationId: string; userMessageId: string; assistantMessageId: string } }
+  /** Stops this window's answer (what was written stays, « cancelled »). */
+  'ai:cancel': { args: []; result: void }
 }
 
 /** renderer → main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -270,6 +295,12 @@ export interface EventChannels {
   'record:command': RecorderCommand
   /** Overlay: a recording's upload (sharing by a link) moved on. */
   'recordings:upload': RecordingUpload
+  /** The assistant's settings, keys or conversations changed. */
+  'ai:state': AiSidebarState
+  /** An answer being written in this window. */
+  'ai:stream': AiStreamEvent
+  /** ⌘⇧A (Présentation → Assistant IA): show or hide the assistant sidebar. */
+  'ai:toggle': null
 }
 
 export type InvokeChannel = keyof InvokeChannels
@@ -364,7 +395,21 @@ export const INVOKE_CHANNELS = [
   'miniplayer:state',
   'miniplayer:action',
   'miniplayer:seek',
-  'miniplayer:position'
+  'miniplayer:position',
+  'ai:getState',
+  'ai:setSettings',
+  'ai:setApiKey',
+  'ai:clearApiKey',
+  'ai:listModels',
+  'ai:login',
+  'ai:logout',
+  'ai:refreshAuth',
+  'ai:newConversation',
+  'ai:selectConversation',
+  'ai:deleteConversation',
+  'ai:clearHistory',
+  'ai:sendMessage',
+  'ai:cancel'
 ] as const satisfies readonly InvokeChannel[]
 
 export const SEND_CHANNELS = ['layout:update', 'downloads:drag', 'tools:screenshotDrag', 'miniplayer:move', 'record:chunk'] as const satisfies readonly SendChannel[]
@@ -381,7 +426,10 @@ export const EVENT_CHANNELS = [
   'downloads:state',
   'media:state',
   'record:command',
-  'recordings:upload'
+  'recordings:upload',
+  'ai:state',
+  'ai:stream',
+  'ai:toggle'
 ] as const satisfies readonly EventChannel[]
 
 /** What an eyedropper window shows: its screen's picture, and the pointer (window coordinates). */

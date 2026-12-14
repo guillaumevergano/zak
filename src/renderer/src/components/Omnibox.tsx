@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FavoriteInfo, OmniboxSuggestion, TabInfo } from '@shared/types'
 import { useBrowserStore } from '../store/useBrowserStore'
 import { exactFavorite, rectOf } from '../lib/favorites'
@@ -30,45 +30,63 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
   // What was typed, kept while ↑ ↓ show a suggestion's address in the field.
   const typed = useRef('')
   const url = tab?.url ?? ''
+  const tabId = tab?.id
   const formRef = useRef<HTMLFormElement>(null)
   // Dropdown (shown in the overlay, CLAUDE.md §6.7). `selected` is what Enter opens.
   const [items, setItems] = useState<OmniboxSuggestion[]>([])
   const [selected, setSelected] = useState(0)
   const query = useRef(0)
+  const suggestionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const suggested = useRef<{ tabId: number | undefined; text: string } | null>(null)
 
-  const hideSuggestions = (): void => {
+  const cancelSuggestions = useCallback((): void => {
     query.current++
+    if (suggestionTimer.current !== null) clearTimeout(suggestionTimer.current)
+    if (blurTimer.current !== null) clearTimeout(blurTimer.current)
+    suggestionTimer.current = null
+    blurTimer.current = null
+    suggested.current = null
+  }, [])
+
+  const hideSuggestions = useCallback((): void => {
+    cancelSuggestions()
     void api.invoke('overlay:hide', 'suggestions')
     setItems([])
     setSelected(0)
-  }
+  }, [cancelSuggestions])
 
   // Show / update the dropdown under the field.
   useEffect(() => {
     const form = formRef.current
-    if (!form || !tab || items.length === 0 || !editing) return
+    if (!form || tabId === undefined || suggested.current?.tabId !== tabId || items.length === 0 || !editing) return
     const r = form.getBoundingClientRect()
     void api.invoke('overlay:open', {
       kind: 'suggestions',
-      tabId: tab.id,
+      tabId,
       items,
       selected,
       frame: { x: r.left - 4, y: r.bottom + 4, width: r.width + 8, height: items.length * 36 + 20 }
     })
-  }, [items, selected, editing, tab])
+  }, [items, selected, editing, tabId])
 
   const fetchSuggestions = (value: string): void => {
-    const id = ++query.current
     if (value.trim() === '') {
       hideSuggestions()
       return
     }
-    void api.invoke('omnibox:suggest', value).then((next) => {
-      if (id !== query.current) return
-      setItems(next)
-      setSelected(0)
-      if (next.length === 0) void api.invoke('overlay:hide', 'suggestions')
-    })
+    cancelSuggestions()
+    const id = query.current
+    suggestionTimer.current = setTimeout(() => {
+      suggestionTimer.current = null
+      void api.invoke('omnibox:suggest', value).then((next) => {
+        if (id !== query.current) return
+        suggested.current = { tabId, text: value }
+        setItems(next)
+        setSelected(0)
+        if (next.length === 0) void api.invoke('overlay:hide', 'suggestions')
+      })
+    }, 50)
   }
 
   // Navigation or tab switch while not typing: show the new URL.
@@ -80,9 +98,11 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
   useEffect(() => {
     setEditing(false)
     setItems([])
+    setSelected(0)
     setText(url)
+    return cancelSuggestions
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab?.id])
+  }, [tabId, cancelSuggestions])
 
   useEffect(() => {
     if (focusTick === 0) return
@@ -101,9 +121,9 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
       className="mx-1.5 flex h-[38px] min-w-0 flex-1 items-center gap-2.5 rounded-full border border-cream-edge bg-cream-2 px-4 focus-within:border-pink focus-within:shadow-[0_0_0_3px_rgb(255_0_130/0.14)]"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!tab || text.trim() === '') return
-        const choice = items[selected]
+        const choice = suggested.current?.tabId === tabId && suggested.current?.text === typed.current ? items[selected] : undefined
         hideSuggestions()
+        if (!tab || text.trim() === '') return
         setEditing(false)
         // The page takes the focus (main): drop the field's focus ring too.
         inputRef.current?.blur()
@@ -131,19 +151,21 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
           fetchSuggestions(e.target.value)
         }}
         onFocus={(e) => {
+          if (blurTimer.current !== null) hideSuggestions()
           setEditing(true)
           // Select once React has put the full URL in the field.
           const input = e.target
           requestAnimationFrame(() => input.select())
         }}
         onBlur={() => {
+          cancelSuggestions()
           setEditing(false)
           setText(url)
           // A click on a suggestion lands in the overlay first: let it through.
-          setTimeout(hideSuggestions, 150)
+          blurTimer.current = setTimeout(hideSuggestions, 150)
         }}
         onKeyDown={(e) => {
-          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length > 0) {
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && suggested.current && items.length > 0) {
             e.preventDefault()
             const delta = e.key === 'ArrowDown' ? 1 : -1
             const next = (selected + delta + items.length) % items.length
@@ -151,7 +173,7 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
             setText(suggestionText(items[next], typed.current))
             return
           }
-          if (e.key === 'Escape' && items.length > 0) {
+          if (e.key === 'Escape' && suggested.current && items.length > 0) {
             // First back to what was typed, then the list closes.
             if (text !== typed.current) {
               setText(typed.current)
@@ -160,6 +182,7 @@ export function Omnibox({ tab }: { tab: TabInfo | undefined }): JSX.Element {
             return
           }
           if (e.key !== 'Escape') return
+          hideSuggestions()
           // Esc reverts what was typed, then hands the focus back to the page.
           if (text !== url) {
             setText(url)
