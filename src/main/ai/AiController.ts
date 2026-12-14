@@ -10,6 +10,7 @@ import {
   buildPromptMessages,
   conversationTitle,
   isAiProviderId,
+  isSelectableAiProvider,
   type AiMessage,
   type AiProviderConfig,
   type AiProviderId,
@@ -18,6 +19,7 @@ import {
   type AiSettings,
   type AiSidebarState,
   type AiStreamEvent,
+  type AiSubscriptionStatus,
   type AiTabContextRef
 } from '@shared/ai'
 import type { EventChannels } from '@shared/ipc'
@@ -74,11 +76,118 @@ export class AiController {
    * the shared setting (a private window does not share a page unless asked to, in that window).
    */
   private readonly privateSharing = new Map<number, boolean>()
+  /** The last known account of each subscription provider (never a token). */
+  private readonly authStatus = new Map<AiProviderId, AiSubscriptionStatus>()
+  private readonly authRefreshing = new Map<AiProviderId, Promise<AiSubscriptionStatus | null>>()
+  /** Asked again while a read was running: read once more when it ends (a change is never lost). */
+  private readonly authRefreshAgain = new Set<AiProviderId>()
+  /** The providers whose account was read once already (read when a sidebar first shows them). */
+  private readonly authRequested = new Set<AiProviderId>()
+  private readonly offAuthChanged: () => void
 
   constructor(private readonly deps: AiControllerDeps) {
     this.extract = deps.extract ?? extractTabContent
     // Answers cut by a quit or a crash: not « streaming » forever.
     deps.persistent.markInterrupted()
+    // A sign-in finished (in a Zak tab, in the Terminal) or a sign-out: every sidebar follows.
+    this.offAuthChanged = deps.registry.onAuthChanged((id) => void this.refreshAuthStatus(id))
+  }
+
+  /** The subscription providers that can be used today. */
+  private subscriptionIds(): AiProviderId[] {
+    return AI_PROVIDER_IDS.filter((id) => AI_PROVIDERS[id].authMode === 'subscription' && !AI_PROVIDERS[id].comingSoon)
+  }
+
+  /** Reads a subscription provider's account again; the windows get it if it changed. */
+  refreshAuthStatus(id: AiProviderId): Promise<AiSubscriptionStatus | null> {
+    this.authRequested.add(id)
+    const running = this.authRefreshing.get(id)
+    if (running) {
+      // The account may have changed after the running read started: it reads once more.
+      this.authRefreshAgain.add(id)
+      return running
+    }
+    const job = (async () => {
+      let status: AiSubscriptionStatus | null
+      do {
+        this.authRefreshAgain.delete(id)
+        status = await this.readAuthStatus(id)
+      } while (this.authRefreshAgain.has(id))
+      return status
+    })().finally(() => this.authRefreshing.delete(id))
+    this.authRefreshing.set(id, job)
+    return job
+  }
+
+  private async readAuthStatus(id: AiProviderId): Promise<AiSubscriptionStatus | null> {
+    let status: AiSubscriptionStatus | null
+    try {
+      status = await this.deps.registry.getSubscriptionStatus(id)
+    } catch {
+      // The CLI is there but did not answer: not signed in, as far as Zak can tell.
+      const before = this.authStatus.get(id)
+      status = { installed: before?.installed ?? true, signedIn: false, account: null, plan: null, loggingIn: false }
+    }
+    if (!status) return null
+    const before = JSON.stringify(this.authStatus.get(id) ?? null)
+    this.authStatus.set(id, status)
+    if (JSON.stringify(status) !== before) this.broadcast()
+    return status
+  }
+
+  /** Every subscription provider's account, read again (in the background). */
+  refreshAllAuth(): Promise<void> {
+    return Promise.all(this.subscriptionIds().map((id) => this.refreshAuthStatus(id))).then(() => undefined)
+  }
+
+  /**
+   * The account of the provider the sidebar uses, read again: only that one, so opening the
+   * assistant with Gemini chosen never starts `codex app-server` (the others are read when the
+   * settings show them).
+   */
+  private refreshActiveAuth(settings: AiSettings): void {
+    const id = settings.activeProviderId
+    if (this.subscriptionIds().includes(id)) void this.refreshAuthStatus(id)
+  }
+
+  private subscriptionProvider(providerId: AiProviderId): AiProviderId {
+    if (!isAiProviderId(providerId) || AI_PROVIDERS[providerId].authMode !== 'subscription' || AI_PROVIDERS[providerId].comingSoon) {
+      throw new Error(t('Fournisseur inconnu.'))
+    }
+    return providerId
+  }
+
+  /** Starts the provider's own sign-in: ChatGPT's page opens in a new tab of this window. */
+  async login(handle: BrowserWindowHandle, providerId: AiProviderId): Promise<AiSidebarState> {
+    const id = this.subscriptionProvider(providerId)
+    const status = await this.deps.registry.startLogin(id, (url) => {
+      if (/^https:\/\//i.test(url) && !handle.window.isDestroyed()) handle.tabs.create(url)
+    })
+    this.authStatus.set(id, status)
+    this.broadcast()
+    return this.state(handle)
+  }
+
+  async logout(handle: BrowserWindowHandle, providerId: AiProviderId): Promise<AiSidebarState> {
+    const id = this.subscriptionProvider(providerId)
+    const status = await this.deps.registry.logout(id)
+    this.authStatus.set(id, status)
+    this.broadcast()
+    return this.state(handle)
+  }
+
+  /** Asked by the settings (opened, « Check again »): this provider, and the others shown beside it. */
+  async refreshAuth(handle: BrowserWindowHandle, providerId: AiProviderId): Promise<AiSidebarState> {
+    const id = this.subscriptionProvider(providerId)
+    for (const other of this.subscriptionIds()) if (other !== id) void this.refreshAuthStatus(other)
+    await this.refreshAuthStatus(id)
+    return this.state(handle)
+  }
+
+  /** Quitting: the CLIs running in the background stop. */
+  dispose(): void {
+    this.offAuthChanged()
+    this.deps.registry.dispose()
   }
 
   private repo(handle: BrowserWindowHandle): AiChatRepository {
@@ -109,6 +218,9 @@ export class AiController {
         id,
         name: this.providerName(id, settings),
         kind: meta.kind,
+        authMode: meta.authMode,
+        comingSoon: meta.comingSoon,
+        subscription: meta.authMode === 'subscription' ? (this.authStatus.get(id) ?? null) : null,
         baseUrl: aiProviderBaseUrl(settings, id),
         defaultBaseUrl: meta.defaultBaseUrl,
         requiresApiKey: meta.requiresApiKey,
@@ -128,6 +240,9 @@ export class AiController {
 
   state(handle: BrowserWindowHandle): AiSidebarState {
     const settings = this.windowSettings(handle)
+    // The accounts are read the first time a sidebar shows (not at launch: nothing runs for
+    // someone who never opens the assistant).
+    if (settings.open && !this.authRequested.has(settings.activeProviderId)) this.refreshActiveAuth(settings)
     const repo = this.repo(handle)
     const id = this.selected.get(handle.window.id) ?? null
     const conversation = id ? repo.getConversation(id) : null
@@ -163,6 +278,10 @@ export class AiController {
 
   setSettings(handle: BrowserWindowHandle, patch: Partial<AiSettings>): AiSidebarState {
     const rest: Partial<AiSettings> = { ...patch }
+    // A provider still « Bientôt » cannot be chosen: the current one stays.
+    if ('activeProviderId' in rest && !isSelectableAiProvider(rest.activeProviderId)) delete rest.activeProviderId
+    // Opening the sidebar reads the accounts again (a sign-in may have happened outside Zak).
+    if (rest.open === true) this.refreshActiveAuth({ ...this.deps.settings.getAi(), ...rest })
     if (handle.private && typeof patch?.includeCurrentTab === 'boolean') {
       // Only this private window: the shared setting stays as it is.
       this.privateSharing.set(handle.window.id, patch.includeCurrentTab)
@@ -315,6 +434,7 @@ export class AiController {
     if (text === '') throw new Error(t('Écris une question.'))
     const settings = this.deps.settings.getAi()
     const providerId = isAiProviderId(input.providerId) ? input.providerId : settings.activeProviderId
+    if (AI_PROVIDERS[providerId].comingSoon) throw new Error(t('{provider} sera bientôt disponible.', { provider: this.providerName(providerId, settings) }))
     const model = (typeof input.model === 'string' && input.model.trim()) || settings.activeModels[providerId] || AI_PROVIDERS[providerId].defaultModels[0] || ''
     const windowId = handle.window.id
     this.active.get(windowId)?.controller.abort()

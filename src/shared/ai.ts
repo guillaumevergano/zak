@@ -7,34 +7,79 @@ import type { TabId } from './types'
  * (which never sees a key: only `hasKey` and a masked `keyHint`).
  */
 
-export const AI_PROVIDER_IDS = ['openai', 'anthropic', 'deepseek', 'gemini', 'mistral', 'openrouter', 'ollama', 'custom'] as const
+export const AI_PROVIDER_IDS = ['codex', 'gemini', 'anthropic', 'openai', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom'] as const
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number]
 
 /** Which wire protocol a provider speaks (src/main/ai/providers/). */
-export type AiProviderKind = 'openai-compatible' | 'anthropic' | 'gemini' | 'ollama'
+export type AiProviderKind = 'openai-compatible' | 'anthropic' | 'gemini' | 'ollama' | 'codex' | 'gemini-cli'
+
+/**
+ * `subscription`: the user's own ChatGPT / Google account, through the official CLI installed on
+ * this computer (no API key). `api-key`: a key typed in the settings.
+ */
+export type AiAuthMode = 'subscription' | 'api-key'
+
+/** A subscription provider's account, as the chrome UI may see it: never a token. */
+export interface AiSubscriptionStatus {
+  installed: boolean
+  signedIn: boolean
+  /** Safe user-facing account label (email or generic label), NEVER tokens or secrets. */
+  account: string | null
+  /** Plan label (e.g. "prolite", "plus", "pro") when known. */
+  plan: string | null
+  /** True while an interactive OAuth login flow is in flight. */
+  loggingIn: boolean
+}
 
 export interface AiProviderMeta {
   id: AiProviderId
   name: string
   kind: AiProviderKind
+  authMode: AiAuthMode
+  /** Shown greyed out with « Bientôt »: cannot be chosen nor called yet. */
+  comingSoon: boolean
   defaultBaseUrl: string
   requiresApiKey: boolean
   defaultModels: string[]
 }
 
 export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
+  codex: {
+    id: 'codex',
+    name: 'ChatGPT / Codex',
+    kind: 'codex',
+    authMode: 'subscription',
+    comingSoon: false,
+    defaultBaseUrl: '',
+    requiresApiKey: false,
+    defaultModels: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6-sol']
+  },
+  gemini: {
+    id: 'gemini',
+    name: 'Google Gemini',
+    kind: 'gemini-cli',
+    authMode: 'subscription',
+    comingSoon: false,
+    defaultBaseUrl: '',
+    requiresApiKey: false,
+    defaultModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
+  },
   openai: {
     id: 'openai',
-    name: 'OpenAI',
+    name: 'OpenAI API',
     kind: 'openai-compatible',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: 'https://api.openai.com/v1',
     requiresApiKey: true,
     defaultModels: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o', 'o4-mini']
   },
   anthropic: {
     id: 'anthropic',
-    name: 'Anthropic Claude',
+    name: 'Claude',
     kind: 'anthropic',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     requiresApiKey: true,
     defaultModels: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1']
@@ -43,22 +88,18 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     id: 'deepseek',
     name: 'DeepSeek',
     kind: 'openai-compatible',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     requiresApiKey: true,
     defaultModels: ['deepseek-chat', 'deepseek-reasoner']
-  },
-  gemini: {
-    id: 'gemini',
-    name: 'Google Gemini',
-    kind: 'gemini',
-    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    requiresApiKey: true,
-    defaultModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
   },
   mistral: {
     id: 'mistral',
     name: 'Mistral',
     kind: 'openai-compatible',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: 'https://api.mistral.ai/v1',
     requiresApiKey: true,
     defaultModels: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest']
@@ -67,6 +108,8 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     id: 'openrouter',
     name: 'OpenRouter',
     kind: 'openai-compatible',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
     requiresApiKey: true,
     defaultModels: ['anthropic/claude-sonnet-4', 'openai/gpt-4.1-mini', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat']
@@ -75,6 +118,8 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     id: 'ollama',
     name: 'Ollama',
     kind: 'ollama',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: 'http://127.0.0.1:11434',
     requiresApiKey: false,
     defaultModels: ['llama3.2', 'qwen2.5', 'mistral', 'gemma3']
@@ -83,6 +128,8 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     id: 'custom',
     name: 'Custom (OpenAI-compatible)',
     kind: 'openai-compatible',
+    authMode: 'api-key',
+    comingSoon: true,
     defaultBaseUrl: '',
     requiresApiKey: false,
     defaultModels: []
@@ -90,6 +137,9 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
 }
 
 export const isAiProviderId = (value: unknown): value is AiProviderId => AI_PROVIDER_IDS.includes(value as AiProviderId)
+
+/** A provider that can be chosen today (not « Bientôt »). */
+export const isSelectableAiProvider = (value: unknown): value is AiProviderId => isAiProviderId(value) && !AI_PROVIDERS[value].comingSoon
 
 /**
  * The only providers whose address can be changed (`ai.baseUrls`): the cloud providers are always
@@ -119,6 +169,10 @@ export interface AiProviderConfig {
   id: AiProviderId
   name: string
   kind: AiProviderKind
+  authMode: AiAuthMode
+  comingSoon: boolean
+  /** Subscription providers only (null otherwise, or before the first check). */
+  subscription: AiSubscriptionStatus | null
   baseUrl: string
   defaultBaseUrl: string
   requiresApiKey: boolean
@@ -128,6 +182,13 @@ export interface AiProviderConfig {
   defaultModels: string[]
   /** The default models and the ones found on the provider (« Actualiser la liste »). */
   models: string[]
+}
+
+/** A question can be sent: a model, and the provider's account or key (or address). */
+export function isAiProviderReady(provider: AiProviderConfig, model: string | undefined): boolean {
+  if (!model || provider.comingSoon) return false
+  if (provider.authMode === 'subscription') return Boolean(provider.subscription?.installed && provider.subscription.signedIn)
+  return (!provider.requiresApiKey || provider.hasKey) && (provider.id !== 'custom' || Boolean(provider.baseUrl))
 }
 
 /** `ai` in config.json. API keys are never here: they live encrypted in SQLite (AiKeyStore). */
@@ -157,7 +218,7 @@ export const AI_MAX_USER_TEXT = 20_000
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   open: false,
   width: AI_SIDEBAR_DEFAULT_WIDTH,
-  activeProviderId: 'openai',
+  activeProviderId: 'codex',
   activeModels: {},
   baseUrls: {},
   customName: '',
@@ -173,7 +234,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const cleanModel = (value: unknown): string | null => {
   if (typeof value !== 'string') return null
   const model = value.trim()
-  return model !== '' && model.length <= MAX_MODEL_NAME && !/[\r\n]/.test(model) ? model : null
+  // Never shaped like a command-line option (the CLIs get it as `--model=<name>`).
+  return model !== '' && model.length <= MAX_MODEL_NAME && !/[\r\n]/.test(model) && !model.startsWith('-') ? model : null
 }
 
 /** The file can be edited by hand: anything unknown or unsafe falls back to the default. */
@@ -210,7 +272,7 @@ export function normalizeAiSettings(raw: unknown): AiSettings {
   return {
     open: r['open'] === true,
     width: Math.round(Math.min(Math.max(width, AI_SIDEBAR_MIN_WIDTH), AI_SIDEBAR_MAX_WIDTH)),
-    activeProviderId: isAiProviderId(r['activeProviderId']) ? r['activeProviderId'] : DEFAULT_AI_SETTINGS.activeProviderId,
+    activeProviderId: isSelectableAiProvider(r['activeProviderId']) ? r['activeProviderId'] : DEFAULT_AI_SETTINGS.activeProviderId,
     activeModels,
     baseUrls,
     customName: typeof r['customName'] === 'string' ? r['customName'].trim().slice(0, 60) : '',

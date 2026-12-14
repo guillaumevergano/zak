@@ -1,24 +1,23 @@
 import { t } from '@shared/i18n'
-import { AI_PROVIDERS, hasEditableBaseUrl, validateProviderBaseUrl, type AiProviderId } from '@shared/ai'
+import { AI_PROVIDER_IDS, AI_PROVIDERS, hasEditableBaseUrl, validateProviderBaseUrl, type AiProviderId, type AiProviderMeta, type AiSubscriptionStatus } from '@shared/ai'
 import { createAnthropicAdapter } from './anthropic'
-import { createGeminiAdapter } from './gemini'
+import { createCodexAdapter, type CodexAdapterOptions } from './codex'
+import { createGeminiCliAdapter, type GeminiCliAdapterOptions } from './geminiCli'
 import { createOllamaAdapter } from './ollama'
 import { createOpenAiCompatibleAdapter } from './openaiCompatible'
-import { AiHttpError, AiStreamError, type AiChatTurn, type AiProviderAdapter, type AiStreamCallbacks, type FetchFn } from './types'
+import {
+  AiHttpError,
+  AiProviderError,
+  AiStreamError,
+  isSubscriptionAdapter,
+  type AiChatTurn,
+  type AiProviderAdapter,
+  type AiStreamCallbacks,
+  type AiSubscriptionAdapter,
+  type FetchFn
+} from './types'
 
-export type AiErrorKind = 'auth' | 'rate_limit' | 'not_found' | 'network' | 'bad_request' | 'server' | 'stream' | 'config' | 'cancelled'
-
-/** An error ready for the user: its message names the provider and what to do, never a key. */
-export class AiProviderError extends Error {
-  constructor(
-    readonly kind: AiErrorKind,
-    message: string,
-    readonly status?: number
-  ) {
-    super(message)
-    this.name = 'AiProviderError'
-  }
-}
+export { AiProviderError, type AiErrorKind } from './types'
 
 export const isAbortError = (err: unknown): boolean =>
   err instanceof Error && (err.name === 'AbortError' || (err as { code?: string }).code === 'ABORT_ERR')
@@ -89,23 +88,42 @@ export interface AiCallTarget {
   apiKey: string | null
 }
 
+export interface ProviderRegistryOptions {
+  codex?: CodexAdapterOptions
+  gemini?: GeminiCliAdapterOptions
+  /** The empty private folder the CLIs run in (`<userData>/ai-sandbox`). */
+  sandboxDir?: string
+  /** Zak's version, as Codex is told. */
+  clientVersion?: string
+  /** The providers' catalog (unit tests: the « Bientôt » ones turned on, to test their adapters). */
+  catalog?: Record<AiProviderId, AiProviderMeta>
+}
+
 /**
  * The provider adapters by id. Every call goes through here: the base URL is validated again
  * (config.json can be edited by hand), a missing key is caught before anything is sent, and errors
- * come out normalized.
+ * come out normalized. ChatGPT / Codex and Gemini go through the user's subscription (their
+ * official CLI); the API-key providers stay wired but « Bientôt » (`comingSoon`) refuses them.
  */
 export class ProviderRegistry {
   private readonly adapters: Record<AiProviderId, AiProviderAdapter>
+  private readonly catalog: Record<AiProviderId, AiProviderMeta>
 
-  constructor(fetchFn: FetchFn = (input, init) => fetch(input, init), overrides: Partial<Record<AiProviderId, AiProviderAdapter>> = {}) {
+  constructor(
+    fetchFn: FetchFn = (input, init) => fetch(input, init),
+    overrides: Partial<Record<AiProviderId, AiProviderAdapter>> = {},
+    options: ProviderRegistryOptions = {}
+  ) {
+    this.catalog = options.catalog ?? AI_PROVIDERS
     this.adapters = {
+      codex: overrides.codex ?? createCodexAdapter({ sandboxDir: options.sandboxDir, clientVersion: options.clientVersion, ...options.codex }),
+      gemini: overrides.gemini ?? createGeminiCliAdapter({ sandboxDir: options.sandboxDir, ...options.gemini }),
       openai: createOpenAiCompatibleAdapter('openai', fetchFn),
       deepseek: createOpenAiCompatibleAdapter('deepseek', fetchFn),
       mistral: createOpenAiCompatibleAdapter('mistral', fetchFn),
       openrouter: createOpenAiCompatibleAdapter('openrouter', fetchFn),
       custom: createOpenAiCompatibleAdapter('custom', fetchFn),
       anthropic: createAnthropicAdapter(fetchFn),
-      gemini: createGeminiAdapter(fetchFn),
       ollama: createOllamaAdapter(fetchFn),
       ...overrides
     }
@@ -115,12 +133,69 @@ export class ProviderRegistry {
     return this.adapters[id]
   }
 
+  private subscription(id: AiProviderId): AiSubscriptionAdapter | null {
+    const adapter = this.adapters[id]
+    return this.catalog[id].authMode === 'subscription' && isSubscriptionAdapter(adapter) ? adapter : null
+  }
+
+  /** The account of a subscription provider (null for an API-key provider). Never a token. */
+  async getSubscriptionStatus(id: AiProviderId): Promise<AiSubscriptionStatus | null> {
+    const adapter = this.subscription(id)
+    if (!adapter) return null
+    try {
+      return await adapter.getAuthStatus()
+    } catch (err) {
+      throw normalizeProviderError(err, id, AI_PROVIDERS[id].name, null)
+    }
+  }
+
+  async startLogin(id: AiProviderId, openUrl: (url: string) => void): Promise<AiSubscriptionStatus> {
+    const adapter = this.subscription(id)
+    if (!adapter) throw new AiProviderError('config', t('Fournisseur inconnu.'))
+    try {
+      return await adapter.startLogin((url) => {
+        if (/^https:\/\//i.test(url)) openUrl(url)
+      })
+    } catch (err) {
+      throw normalizeProviderError(err, id, AI_PROVIDERS[id].name, null)
+    }
+  }
+
+  async logout(id: AiProviderId): Promise<AiSubscriptionStatus> {
+    const adapter = this.subscription(id)
+    if (!adapter) throw new AiProviderError('config', t('Fournisseur inconnu.'))
+    try {
+      return await adapter.logout()
+    } catch (err) {
+      throw normalizeProviderError(err, id, AI_PROVIDERS[id].name, null)
+    }
+  }
+
+  /** A subscription account changed (sign-in finished in a tab or the Terminal, sign-out). */
+  onAuthChanged(listener: (id: AiProviderId) => void): () => void {
+    const offs = AI_PROVIDER_IDS.flatMap((id) => {
+      const off = this.subscription(id)?.onAuthChanged?.(() => listener(id))
+      return off ? [off] : []
+    })
+    return () => offs.forEach((off) => off())
+  }
+
+  /** Quitting: the CLIs kept running in the background stop. */
+  dispose(): void {
+    for (const id of AI_PROVIDER_IDS) this.subscription(id)?.dispose?.()
+  }
+
   /**
    * Checks what can be checked before calling: address, key, model. A cloud provider is always
    * called at its own address, whatever the target says (only Ollama and the custom server move).
+   * A provider still « Bientôt » is refused; a subscription provider needs neither address nor key.
    */
   private prepare(target: AiCallTarget): string {
-    if (!hasEditableBaseUrl(target.providerId)) target = { ...target, baseUrl: AI_PROVIDERS[target.providerId].defaultBaseUrl }
+    if (this.catalog[target.providerId].comingSoon) {
+      throw new AiProviderError('config', t('{provider} sera bientôt disponible.', { provider: target.providerName }))
+    }
+    if (this.catalog[target.providerId].authMode === 'subscription') return ''
+    if (!hasEditableBaseUrl(target.providerId)) target = { ...target, baseUrl: this.catalog[target.providerId].defaultBaseUrl }
     if (target.baseUrl.trim() === '') throw new AiProviderError('config', t('Indique l’adresse de {provider} dans les réglages de l’assistant.', { provider: target.providerName }))
     let baseUrl: string
     try {
@@ -128,7 +203,7 @@ export class ProviderRegistry {
     } catch (err) {
       throw new AiProviderError('config', (err as Error).message)
     }
-    if (AI_PROVIDERS[target.providerId].requiresApiKey && !target.apiKey) {
+    if (this.catalog[target.providerId].requiresApiKey && !target.apiKey) {
       throw new AiProviderError('config', t('Ajoute une clé API pour {provider} dans les réglages de l’assistant.', { provider: target.providerName }))
     }
     return baseUrl
@@ -136,8 +211,9 @@ export class ProviderRegistry {
 
   async streamChat(target: AiCallTarget & { model: string; messages: AiChatTurn[]; maxTokens?: number }, callbacks: AiStreamCallbacks, signal: AbortSignal): Promise<void> {
     const baseUrl = this.prepare(target)
-    if (target.model.trim() === '') throw new AiProviderError('config', t('Choisis un modèle pour {provider}.', { provider: target.providerName }))
+    if (target.model.trim() === '' || target.model.trim().startsWith('-')) throw new AiProviderError('config', t('Choisis un modèle pour {provider}.', { provider: target.providerName }))
     try {
+      await this.ensureSignedIn(target)
       await this.adapters[target.providerId].streamChat(
         { baseUrl, apiKey: target.apiKey, model: target.model.trim(), messages: target.messages, maxTokens: target.maxTokens },
         callbacks,
@@ -149,12 +225,34 @@ export class ProviderRegistry {
     if (signal.aborted) throw new AiProviderError('cancelled', t('Réponse arrêtée.'))
   }
 
+  /** A subscription provider is asked for its account first: a clear message instead of a failed turn. */
+  private async ensureSignedIn(target: AiCallTarget): Promise<void> {
+    const adapter = this.subscription(target.providerId)
+    if (!adapter) return
+    const status = await adapter.getAuthStatus()
+    if (!status.installed) {
+      throw new AiProviderError(
+        'config',
+        target.providerId === 'codex'
+          ? t('Installe Codex CLI (`npm install -g @openai/codex`) puis connecte ton compte ChatGPT dans les réglages.')
+          : t('Installe Gemini CLI (`npm install -g @google/gemini-cli`) puis connecte ton compte Google dans les réglages.')
+      )
+    }
+    if (!status.signedIn) {
+      throw new AiProviderError(
+        'auth',
+        target.providerId === 'codex' ? t('Connecte ton compte ChatGPT dans les réglages de l’assistant.') : t('Connecte ton compte Google dans les réglages de l’assistant.')
+      )
+    }
+  }
+
   /** The models the provider offers (installed ones for Ollama), sorted, without duplicates. */
   async listModels(target: AiCallTarget, signal: AbortSignal): Promise<string[]> {
     const baseUrl = this.prepare(target)
     const adapter = this.adapters[target.providerId]
     if (!adapter.listModels) return []
     try {
+      await this.ensureSignedIn(target)
       const models = await adapter.listModels({ baseUrl, apiKey: target.apiKey }, signal)
       return [...new Set(models.map((m) => m.trim()).filter((m) => m !== ''))]
     } catch (err) {

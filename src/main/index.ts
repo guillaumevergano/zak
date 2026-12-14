@@ -344,6 +344,9 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
     windowOf(e)
     return ai.listModels(providerId)
   })
+  handle('ai:login', (e, providerId) => ai.login(windowOf(e), providerId))
+  handle('ai:logout', (e, providerId) => ai.logout(windowOf(e), providerId))
+  handle('ai:refreshAuth', (e, providerId) => ai.refreshAuth(windowOf(e), providerId))
   handle('ai:newConversation', (e) => ai.newConversation(windowOf(e)))
   handle('ai:selectConversation', (e, id) => ai.selectConversation(windowOf(e), id))
   handle('ai:deleteConversation', (e, id) => ai.deleteConversation(windowOf(e), id))
@@ -399,10 +402,11 @@ app.whenReady().then(async () => {
     settings,
     keys: new AiKeyStore(db, keychainCipher, keychainIsSafe),
     persistent: new SqliteAiConversationStore(db),
-    registry: new ProviderRegistry(),
+    registry: new ProviderRegistry(undefined, {}, { sandboxDir: join(app.getPath('userData'), 'ai-sandbox'), clientVersion: app.getVersion() }),
     keychainAvailable: keychainIsSafe
   })
   windows.on('window-closing', (handle) => ai.windowClosing(handle))
+  aiController = ai
   const colorsStore = new ColorsStore(db)
   const colorTool = new ColorTool(settings, windows, colorsStore)
   windows.colorTool = colorTool
@@ -920,9 +924,13 @@ app.whenReady().then(async () => {
 // Quitting while a tab's CDP setup is in flight would hang the process (userAgent.ts): let it finish.
 let quitting = false
 let sessionRestore: SessionRestore | null = null
+/** Kept for quitting: the warm `codex app-server` must not outlive Zak. */
+let aiController: AiController | null = null
 app.on('before-quit', (event) => {
   // Saved before the windows start closing (each close would drop its tabs from the session).
   sessionRestore?.freeze()
+  aiController?.dispose()
+  aiController = null
   if (quitting) return
   event.preventDefault()
   quitting = true

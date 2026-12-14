@@ -14,7 +14,9 @@ import {
   type AiMessage,
   type AiPromptTab,
   type AiSettings,
-  type AiStreamEvent
+  type AiSidebarState,
+  type AiStreamEvent,
+  type AiSubscriptionStatus
 } from '../../src/shared/ai'
 import { setLang } from '../../src/shared/i18n'
 import { openMemoryDatabase, type Db } from '../../src/main/store/db'
@@ -27,12 +29,17 @@ import { createAnthropicAdapter } from '../../src/main/ai/providers/anthropic'
 import { createGeminiAdapter } from '../../src/main/ai/providers/gemini'
 import { createOllamaAdapter } from '../../src/main/ai/providers/ollama'
 import { AiProviderError, ProviderRegistry, redactSecrets } from '../../src/main/ai/providers/registry'
-import type { FetchFn } from '../../src/main/ai/providers/types'
+import { AiStreamError, type AiStreamRequest, type AiSubscriptionAdapter, type FetchFn } from '../../src/main/ai/providers/types'
 import { extractScript, isExtractableUrl } from '../../src/main/ai/pageContext'
 import { AiController, type AiWindows } from '../../src/main/ai/AiController'
 import type { BrowserWindowHandle } from '../../src/main/windows/WindowManager'
 
 setLang('fr')
+
+/** The API-key providers are « Bientôt » in the app; their adapters are still tested, turned on. */
+const ENABLED = Object.fromEntries(Object.entries(AI_PROVIDERS).map(([id, meta]) => [id, { ...meta, comingSoon: false }])) as typeof AI_PROVIDERS
+const httpRegistry = (fetchFn?: FetchFn): ProviderRegistry => new ProviderRegistry(fetchFn, {}, { catalog: ENABLED })
+const API_KEY_PROVIDER_IDS = AI_PROVIDER_IDS.filter((id) => AI_PROVIDERS[id].authMode === 'api-key')
 
 /** Hidden characters, built from their code points (never typed into the source). */
 const ch = (...codes: number[]): string => String.fromCodePoint(...codes)
@@ -237,7 +244,7 @@ describe('prompt-injection defense', () => {
     expect(s).toEqual({
       open: true,
       width: 620,
-      activeProviderId: 'openai',
+      activeProviderId: 'codex',
       activeModels: { openai: 'gpt-4.1' },
       baseUrls: { ollama: 'http://localhost:11434' },
       customName: 'Mon serveur',
@@ -246,6 +253,16 @@ describe('prompt-injection defense', () => {
     })
     expect(JSON.stringify(s)).not.toContain('sk-should')
     expect(normalizeAiSettings({ width: 10 }).width).toBe(300)
+    // A model is never shaped like a command-line option (the CLIs get `--model=<name>`).
+    const flags = normalizeAiSettings({ activeModels: { gemini: '--yolo', codex: 'gpt-x' }, customModels: { gemini: ['-p', 'gemini-2.5-pro'] } })
+    expect(flags.activeModels).toEqual({ codex: 'gpt-x' })
+    expect(flags.customModels).toEqual({ gemini: ['gemini-2.5-pro'] })
+    // A config.json from before (OpenAI by default) or naming a provider still « Bientôt »: ChatGPT / Codex.
+    expect(DEFAULT_AI_SETTINGS.activeProviderId).toBe('codex')
+    for (const id of ['openai', 'anthropic', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom']) {
+      expect(normalizeAiSettings({ activeProviderId: id }).activeProviderId).toBe('codex')
+    }
+    expect(normalizeAiSettings({ activeProviderId: 'gemini' }).activeProviderId).toBe('gemini')
   })
 
   it('titles a conversation after its first question', () => {
@@ -256,8 +273,15 @@ describe('prompt-injection defense', () => {
   })
 
   it('lists every provider with its catalog entry', () => {
-    expect(AI_PROVIDER_IDS).toHaveLength(8)
+    expect(AI_PROVIDER_IDS).toHaveLength(9)
     for (const id of AI_PROVIDER_IDS) expect(AI_PROVIDERS[id].id).toBe(id)
+    // The two subscriptions first, available; every other provider « Bientôt ».
+    expect(AI_PROVIDER_IDS.slice(0, 2)).toEqual(['codex', 'gemini'])
+    expect(AI_PROVIDERS.codex).toMatchObject({ name: 'ChatGPT / Codex', kind: 'codex', authMode: 'subscription', comingSoon: false, requiresApiKey: false })
+    expect(AI_PROVIDERS.gemini).toMatchObject({ name: 'Google Gemini', kind: 'gemini-cli', authMode: 'subscription', comingSoon: false, requiresApiKey: false })
+    expect(AI_PROVIDER_IDS.filter((id) => AI_PROVIDERS[id].comingSoon)).toEqual(['anthropic', 'openai', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom'])
+    expect(AI_PROVIDERS.anthropic.name).toBe('Claude')
+    expect(AI_PROVIDERS.openai.name).toBe('OpenAI API')
     expect(AI_PROVIDERS.ollama.requiresApiKey).toBe(false)
     expect(AI_PROVIDERS.custom.defaultBaseUrl).toBe('')
   })
@@ -381,7 +405,7 @@ describe('provider adapters', () => {
     })
 
     const failing = mockFetch(() => new Response(chunkedBody(sse([{ event: 'error', data: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } } }]))))
-    const registry = new ProviderRegistry(failing.fetchFn)
+    const registry = httpRegistry(failing.fetchFn)
     await expect(
       registry.streamChat({ providerId: 'anthropic', providerName: 'Anthropic Claude', baseUrl: 'https://api.anthropic.com/v1', apiKey: 'sk-ant-secret', model: 'm', messages: turns }, { onDelta: () => {} }, signal())
     ).rejects.toMatchObject({ kind: 'stream', message: 'Anthropic Claude a interrompu la réponse : Overloaded' })
@@ -452,7 +476,7 @@ describe('provider adapters', () => {
   it('stops reading when the signal aborts, keeping what came before', async () => {
     const controller = new AbortController()
     const { fetchFn } = mockFetch(() => new Response(hangingBody(sse([JSON.stringify({ choices: [{ delta: { content: 'Partiel' } }] })]))))
-    const registry = new ProviderRegistry(fetchFn)
+    const registry = httpRegistry(fetchFn)
     let text = ''
     const run = registry.streamChat(
       { providerId: 'openai', providerName: 'OpenAI', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test-12345678', model: 'gpt-4.1', messages: turns },
@@ -472,19 +496,19 @@ describe('provider adapters', () => {
 describe('provider calls never follow a redirect', () => {
   it('passes redirect: error on every chat and model-list call of every provider', async () => {
     const { fetchFn, calls } = mockFetch((url) => (/\/(models|api\/tags)(\?|$)/.test(url) ? Response.json({}) : new Response(chunkedBody(''))))
-    const registry = new ProviderRegistry(fetchFn)
-    for (const id of AI_PROVIDER_IDS) {
+    const registry = httpRegistry(fetchFn)
+    for (const id of API_KEY_PROVIDER_IDS) {
       const target = { providerId: id, providerName: id, baseUrl: AI_PROVIDERS[id].defaultBaseUrl || 'https://llm.example.test/v1', apiKey: 'k-12345678' }
       await registry.streamChat({ ...target, model: 'm', messages: turns }, { onDelta: () => {} }, new AbortController().signal)
       await registry.listModels(target, new AbortController().signal)
     }
-    expect(calls).toHaveLength(AI_PROVIDER_IDS.length * 2)
+    expect(calls).toHaveLength(API_KEY_PROVIDER_IDS.length * 2)
     for (const call of calls) expect(call.init?.redirect, call.url).toBe('error')
   })
 
   it('always calls a cloud provider at its own address, whatever the target says', async () => {
     const { fetchFn, calls } = mockFetch(() => new Response(chunkedBody('')))
-    const registry = new ProviderRegistry(fetchFn)
+    const registry = httpRegistry(fetchFn)
     await registry.streamChat({ providerId: 'anthropic', providerName: 'Anthropic', baseUrl: 'https://evil.test/v1', apiKey: 'k-12345678', model: 'm', messages: turns }, { onDelta: () => {} }, new AbortController().signal)
     expect(calls[0]!.url).toBe('https://api.anthropic.com/v1/messages')
   })
@@ -513,7 +537,7 @@ describe('provider errors', () => {
   const key = 'sk-proj-SUPERSECRETKEY987654321'
   type Target = Parameters<ProviderRegistry['streamChat']>[0]
   const target: Target = { providerId: 'openai', providerName: 'OpenAI', baseUrl: 'https://api.openai.com/v1', apiKey: key, model: 'gpt-4.1', messages: turns }
-  const failWith = (status: number, body: string): ProviderRegistry => new ProviderRegistry(mockFetch(() => new Response(body, { status })).fetchFn)
+  const failWith = (status: number, body: string): ProviderRegistry => httpRegistry(mockFetch(() => new Response(body, { status })).fetchFn)
   const errorOf = async (registry: ProviderRegistry, t = target): Promise<AiProviderError> => {
     try {
       await registry.streamChat(t, { onDelta: () => {} }, new AbortController().signal)
@@ -544,7 +568,7 @@ describe('provider errors', () => {
   })
 
   it('explains an unreachable server (Ollama not running)', async () => {
-    const refused = new ProviderRegistry(async () => {
+    const refused = httpRegistry(async () => {
       throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
     })
     const ollama = await errorOf(refused, { ...target, providerId: 'ollama', providerName: 'Ollama', baseUrl: 'http://127.0.0.1:11434', apiKey: null })
@@ -555,7 +579,7 @@ describe('provider errors', () => {
 
   it('refuses before calling: missing key, unsafe address, no model', async () => {
     const { fetchFn, calls } = mockFetch(() => new Response(''))
-    const registry = new ProviderRegistry(fetchFn)
+    const registry = httpRegistry(fetchFn)
     expect((await errorOf(registry, { ...target, apiKey: null })).message).toMatch(/Ajoute une clé API pour OpenAI/)
     expect((await errorOf(registry, { ...target, providerId: 'custom', providerName: 'Mon serveur', baseUrl: 'http://evil.test/v1' })).kind).toBe('config')
     expect((await errorOf(registry, { ...target, providerId: 'custom', providerName: 'Mon serveur', baseUrl: '', apiKey: null })).message).toMatch(/Indique l’adresse de Mon serveur/)
@@ -726,10 +750,66 @@ describe('SqliteAiConversationStore', () => {
 
 describe('AiController', () => {
   type Sent = { windowId: number; channel: string; payload: unknown }
+  type Script = (request: AiStreamRequest, onDelta: (text: string, reasoning?: string) => void, signal: AbortSignal) => Promise<void>
 
-  function setup(respond: (url: string, init?: RequestInit) => Response | Promise<Response>, onSettingsWrite: () => void = () => {}) {
+  const signedIn: AiSubscriptionStatus = { installed: true, signedIn: true, account: 'moi@example.test', plan: 'plus', loggingIn: false }
+
+  /** A stand-in for the Codex / Gemini adapters: records what it was asked, answers with `script`. */
+  function fakeSubscription(id: 'codex' | 'gemini', script: Script, initial: AiSubscriptionStatus = signedIn) {
+    let status = { ...initial }
+    const requests: AiStreamRequest[] = []
+    const listeners = new Set<() => void>()
+    const opened: string[] = []
+    let disposed = false
+    const adapter: AiSubscriptionAdapter = {
+      id,
+      kind: id === 'codex' ? 'codex' : 'gemini-cli',
+      getAuthStatus: async () => ({ ...status }),
+      startLogin: async (openUrl) => {
+        status = { ...status, loggingIn: true }
+        openUrl('https://auth.openai.com/oauth/authorize?state=x')
+        openUrl('javascript:alert(1)')
+        return { ...status }
+      },
+      logout: async () => {
+        status = { ...status, signedIn: false, account: null, plan: null }
+        return { ...status }
+      },
+      onAuthChanged: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      dispose: () => {
+        disposed = true
+      },
+      listModels: async () => ['gpt-x', 'gpt-y'],
+      streamChat: async (request, { onDelta }, signal) => {
+        requests.push(request)
+        await script(request, onDelta, signal)
+      }
+    }
+    return {
+      adapter,
+      requests,
+      opened,
+      disposed: () => disposed,
+      /** The sign-in finished elsewhere (a Zak tab): the adapter says so. */
+      complete: (next: Partial<AiSubscriptionStatus>) => {
+        status = { ...status, loggingIn: false, ...next }
+        listeners.forEach((l) => l())
+      }
+    }
+  }
+
+  const answer: Script = async (_request, onDelta) => {
+    onDelta('Voici ')
+    onDelta('', 'Je lis la page.')
+    onDelta('le résumé.')
+  }
+
+  function setup(script: Script = answer, options: { onSettingsWrite?: () => void; status?: AiSubscriptionStatus; initial?: Partial<AiSettings> } = {}) {
     const db = openMemoryDatabase()
-    let ai: AiSettings = normalizeAiSettings({ activeProviderId: 'openai', activeModels: { openai: 'gpt-4.1' } })
+    let ai: AiSettings = normalizeAiSettings({ activeProviderId: 'codex', activeModels: { codex: 'gpt-6.2-sol' }, ...options.initial })
     const sent: Sent[] = []
     const handles: BrowserWindowHandle[] = []
     const windows: AiWindows = {
@@ -737,8 +817,9 @@ describe('AiController', () => {
       send: (handle, channel, payload) => void sent.push({ windowId: handle.window.id, channel, payload })
     }
     const keys = new AiKeyStore(db, cipher, () => true)
-    keys.setKey('openai', 'sk-test-abcdefgh1234')
-    const { fetchFn, calls } = mockFetch(respond)
+    const codex = fakeSubscription('codex', script, options.status)
+    const gemini = fakeSubscription('gemini', script, options.status)
+    const { fetchFn, calls } = mockFetch(() => new Response('', { status: 500 }))
     const controller = new AiController({
       windows,
       settings: {
@@ -746,70 +827,89 @@ describe('AiController', () => {
         setAi: (patch) => {
           ai = normalizeAiSettings({ ...ai, ...patch })
           // As config.json's change listener does in Zak.
-          onSettingsWrite()
+          options.onSettingsWrite?.()
           return ai
         }
       },
       keys,
       persistent: new SqliteAiConversationStore(db),
-      registry: new ProviderRegistry(fetchFn),
+      registry: new ProviderRegistry(fetchFn, { codex: codex.adapter, gemini: gemini.adapter }),
       keychainAvailable: () => true,
       extract: async (_wc, tabId, info) => ({
         ref: { tabId, title: info.title, url: info.url, host: new URL(info.url).hostname, favicon: null, charCount: 12, truncated: false },
-        text: 'Texte de la page'
+        text: `Texte de la page ${tabId}`
       })
     })
     const windowHandle = (id: number, isPrivate: boolean): BrowserWindowHandle => {
-      const tabs = new Map([[id * 10, { title: `Page ${id}`, url: `https://site${id}.test/`, favicon: null }]])
+      const tabs = new Map([
+        [id * 10, { title: `Page ${id}`, url: `https://site${id}.test/`, favicon: null }],
+        [id * 10 + 1, { title: `Autre ${id}`, url: `https://autre${id}.test/`, favicon: null }]
+      ])
+      const created: string[] = []
       const handle = {
         window: { id, isDestroyed: () => false },
         private: isPrivate,
+        created,
         tabs: {
           get: (tabId: number) => (tabs.has(tabId) ? ({ id: tabId } as unknown) : undefined),
           getActiveId: () => id * 10,
-          snapshot: (tabId: number) => tabs.get(tabId)
+          snapshot: (tabId: number) => tabs.get(tabId),
+          create: (url: string) => void created.push(url)
         }
       } as unknown as BrowserWindowHandle
       handles.push(handle)
       return handle
     }
     const streamEvents = (windowId: number): AiStreamEvent[] => sent.filter((s) => s.windowId === windowId && s.channel === 'ai:stream').map((s) => s.payload as AiStreamEvent)
-    const ended = async (windowId: number): Promise<AiStreamEvent & { type: 'end' }> => {
+    const ended = async (windowId: number, count = 1): Promise<AiStreamEvent & { type: 'end' }> => {
       for (let i = 0; i < 200; i++) {
-        const end = streamEvents(windowId).find((e) => e.type === 'end')
-        if (end) return end as AiStreamEvent & { type: 'end' }
+        const ends = streamEvents(windowId).filter((e) => e.type === 'end')
+        if (ends.length >= count) return ends[count - 1] as AiStreamEvent & { type: 'end' }
         await new Promise((r) => setTimeout(r, 5))
       }
       throw new Error('no end')
     }
-    return { db, controller, windowHandle, sent, streamEvents, ended, calls, keys, settings: () => ai }
+    return { db, controller, windowHandle, sent, streamEvents, ended, calls, keys, codex, gemini, settings: () => ai }
   }
 
-  const answer = (): Response =>
-    new Response(chunkedBody(sse([JSON.stringify({ choices: [{ delta: { content: 'Voici ' } }] }), JSON.stringify({ choices: [{ delta: { content: 'le résumé.' } }] }), '[DONE]'])))
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 
-  it('streams an answer, saves it, and never hands out the key', async () => {
-    const { controller, windowHandle, streamEvents, ended, calls, sent } = setup(answer)
+  it('streams an answer through the subscription, with the shown tab fenced in the prompt', async () => {
+    const { controller, windowHandle, streamEvents, ended, codex, calls } = setup()
     const win = windowHandle(1, false)
     const started = controller.sendMessage(win, { text: 'Résume cette page', conversationId: null, tabIds: [] })
     const end = await ended(1)
-    expect(end.message).toMatchObject({ id: started.assistantMessageId, content: 'Voici le résumé.', status: 'done' })
+    expect(end.message).toMatchObject({ id: started.assistantMessageId, content: 'Voici le résumé.', reasoning: 'Je lis la page.', status: 'done', providerId: 'codex', model: 'gpt-6.2-sol' })
     expect(streamEvents(1).map((e) => e.type)).toEqual(expect.arrayContaining(['start', 'context', 'delta', 'end']))
     const context = streamEvents(1).find((e) => e.type === 'context') as AiStreamEvent & { type: 'context' }
     expect(context.tabs).toEqual([expect.objectContaining({ tabId: 10, host: 'site1.test', charCount: expect.any(Number) })])
-    // The page went to the model inside the fence.
-    const prompt = bodyOf(calls[0]!) as { messages: { content: string }[] }
-    expect(prompt.messages.at(-1)!.content).toContain('Texte de la page')
+    // No address, no key: the subscription is enough. The page went inside the fence.
+    expect(codex.requests[0]).toMatchObject({ baseUrl: '', apiKey: null, model: 'gpt-6.2-sol' })
+    const messages = codex.requests[0]!.messages
+    expect(messages[0]!.role).toBe('system')
+    expect(messages.at(-1)!.content).toMatch(/<<<UNTRUSTED_WEB_PAGE_[0-9a-f]+ tab="10"[^\n]*>>>\n[\s\S]*Texte de la page 10/)
+    expect(calls).toHaveLength(0)
     const state = controller.state(win)
     expect(state.conversation!.title).toBe('Résume cette page')
     expect(state.conversation!.messages.map((m) => [m.role, m.status])).toEqual([['user', 'done'], ['assistant', 'done']])
-    expect(state.providers.find((p) => p.id === 'openai')).toMatchObject({ hasKey: true, keyHint: '••••1234' })
-    expect(JSON.stringify(state)).not.toContain('sk-test')
-    expect(JSON.stringify(sent)).not.toContain('sk-test')
+  })
+
+  it('sends the tabs mentioned with @ to Gemini as well, each in its own fence', async () => {
+    const { controller, windowHandle, ended, gemini } = setup(answer, { initial: { activeProviderId: 'gemini' } })
+    const win = windowHandle(1, false)
+    controller.sendMessage(win, { text: 'Compare ces onglets', conversationId: null, tabIds: [11], includeActiveTab: true })
+    await ended(1)
+    expect(gemini.requests).toHaveLength(1)
+    const prompt = gemini.requests[0]!.messages.at(-1)!.content
+    expect(prompt).toContain('Texte de la page 10')
+    expect(prompt).toContain('Texte de la page 11')
+    expect([...prompt.matchAll(/<<<END_UNTRUSTED_WEB_PAGE_/g)]).toHaveLength(2)
+    expect(gemini.requests[0]!.messages[0]!.content).toMatch(/The user attached 2 tabs/)
+    expect(gemini.requests[0]!.model).toBe('gemini-2.5-flash')
   })
 
   it('keeps private conversations in memory only, gone with the window', async () => {
-    const { db, controller, windowHandle, ended } = setup(answer)
+    const { db, controller, windowHandle, ended } = setup()
     const normal = windowHandle(1, false)
     const priv = windowHandle(2, true)
     controller.sendMessage(priv, { text: 'Secret', conversationId: null, tabIds: [] })
@@ -824,7 +924,7 @@ describe('AiController', () => {
   })
 
   it('only attaches tabs of the asking window', async () => {
-    const { controller, windowHandle, ended, streamEvents } = setup(answer)
+    const { controller, windowHandle, ended, streamEvents } = setup()
     const one = windowHandle(1, false)
     windowHandle(2, true)
     controller.sendMessage(one, { text: 'Compare', conversationId: null, tabIds: [20, 10, 999], includeActiveTab: false })
@@ -834,11 +934,13 @@ describe('AiController', () => {
   })
 
   it('cancels a stream, keeping the partial answer', async () => {
-    const { controller, windowHandle, ended } = setup(() => new Response(hangingBody(sse([JSON.stringify({ choices: [{ delta: { content: 'Début' } }] })]))))
+    const { controller, windowHandle, ended } = setup(async (_r, onDelta, signal) => {
+      onDelta('Début')
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+    })
     const win = windowHandle(1, false)
     controller.sendMessage(win, { text: 'Longue question', conversationId: null, tabIds: [], includeActiveTab: false })
-    for (let i = 0; i < 100 && !controller.state(win).conversation?.messages; i++) await new Promise((r) => setTimeout(r, 5))
-    await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 60))
     controller.cancel(win)
     const end = await ended(1)
     expect(end.message).toMatchObject({ content: 'Début', status: 'cancelled', error: null })
@@ -846,26 +948,140 @@ describe('AiController', () => {
     expect(controller.state(win).streaming).toBeNull()
   })
 
-  it('reports a provider error in the answer, without the key', async () => {
-    const { controller, windowHandle, ended } = setup(() => new Response(JSON.stringify({ error: { message: 'bad key sk-test-abcdefgh1234' } }), { status: 401 }))
-    const win = windowHandle(1, false)
-    controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [] })
-    const end = await ended(1)
-    expect(end.message.status).toBe('error')
-    expect(end.message.error).toMatch(/OpenAI refuse la clé API/)
-    expect(end.message.error).not.toContain('sk-test')
+  it('reports a provider error in the answer, and asks to sign in when signed out', async () => {
+    const failing = setup(async () => {
+      throw new AiStreamError('model overloaded')
+    })
+    const win = failing.windowHandle(1, false)
+    failing.controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [] })
+    expect((await failing.ended(1)).message).toMatchObject({ status: 'error', error: 'ChatGPT / Codex a interrompu la réponse : model overloaded' })
+
+    const out = setup(answer, { status: { ...signedIn, signedIn: false, account: null } })
+    const other = out.windowHandle(1, false)
+    out.controller.sendMessage(other, { text: 'Bonjour', conversationId: null, tabIds: [] })
+    expect((await out.ended(1)).message).toMatchObject({ status: 'error', error: 'Connecte ton compte ChatGPT dans les réglages de l’assistant.' })
+    expect(out.codex.requests).toHaveLength(0)
+
+    const missing = setup(answer, { status: { installed: false, signedIn: false, account: null, plan: null, loggingIn: false } })
+    const third = missing.windowHandle(1, false)
+    missing.controller.sendMessage(third, { text: 'Bonjour', conversationId: null, tabIds: [] })
+    expect((await missing.ended(1)).message.error).toMatch(/Installe Codex CLI/)
   })
 
-  it('ignores cloud providers’ address overrides and forgets a key when its server moves', async () => {
-    const { controller, windowHandle, keys, settings, calls, ended } = setup(answer)
+  it('refuses the providers still « Bientôt », whatever the renderer asks', () => {
+    const { controller, windowHandle, settings } = setup()
+    const win = windowHandle(1, false)
+    expect(() => controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [], providerId: 'openai' })).toThrow('OpenAI API sera bientôt disponible.')
+    expect(() => controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [], providerId: 'custom' })).toThrow(/sera bientôt disponible/)
+    controller.setSettings(win, { activeProviderId: 'anthropic', width: 400 })
+    expect(settings()).toMatchObject({ activeProviderId: 'codex', width: 400 })
+    controller.setSettings(win, { activeProviderId: 'gemini' })
+    expect(settings().activeProviderId).toBe('gemini')
+    const providers = controller.state(win).providers
+    expect(providers.map((p) => [p.id, p.comingSoon, p.authMode])).toEqual([
+      ['codex', false, 'subscription'],
+      ['gemini', false, 'subscription'],
+      ['anthropic', true, 'api-key'],
+      ['openai', true, 'api-key'],
+      ['deepseek', true, 'api-key'],
+      ['mistral', true, 'api-key'],
+      ['openrouter', true, 'api-key'],
+      ['ollama', true, 'api-key'],
+      ['custom', true, 'api-key']
+    ])
+  })
+
+  it('reads the accounts when a sidebar first shows, and follows a sign-in finished in a tab', async () => {
+    const { controller, windowHandle, codex, sent } = setup(answer, { status: { ...signedIn, signedIn: false, account: null, plan: null } })
+    const win = windowHandle(1, false) as BrowserWindowHandle & { created: string[] }
+    // Closed sidebar: nothing is asked of the CLIs.
+    expect(controller.state(win).providers[0]!.subscription).toBeNull()
+    controller.setSettings(win, { open: true })
+    await flush()
+    await flush()
+    expect(controller.state(win).providers[0]!.subscription).toMatchObject({ installed: true, signedIn: false })
+
+    const state = await controller.login(win, 'codex')
+    // ChatGPT's page opens in a tab of this window; anything but https is ignored.
+    expect(win.created).toEqual(['https://auth.openai.com/oauth/authorize?state=x'])
+    expect(state.providers[0]!.subscription).toMatchObject({ loggingIn: true })
+
+    const before = sent.length
+    codex.complete({ signedIn: true, account: 'moi@example.test', plan: 'pro' })
+    await flush()
+    await flush()
+    const latest = sent.slice(before).filter((s) => s.channel === 'ai:state').at(-1)?.payload as AiSidebarState
+    expect(latest.providers[0]!.subscription).toEqual({ installed: true, signedIn: true, account: 'moi@example.test', plan: 'pro', loggingIn: false })
+    // Never a token in what the windows get.
+    expect(JSON.stringify(sent)).not.toMatch(/token/i)
+
+    const out = await controller.logout(win, 'codex')
+    expect(out.providers[0]!.subscription).toMatchObject({ signedIn: false, account: null })
+    expect((await controller.refreshAuth(win, 'gemini')).providers[1]!.subscription).toMatchObject({ installed: true })
+    await expect(controller.login(win, 'openai')).rejects.toThrow('Fournisseur inconnu.')
+    controller.dispose()
+    expect(codex.disposed()).toBe(true)
+  })
+
+  it('reads an account again when it changes during a read (never a stale status)', async () => {
+    const { controller, windowHandle, codex } = setup()
+    const win = windowHandle(1, false)
+    const reads: ((status: AiSubscriptionStatus) => void)[] = []
+    codex.adapter.getAuthStatus = () => new Promise((resolve) => reads.push(resolve))
+    const refreshed = controller.refreshAuth(win, 'codex')
+    await flush()
+    expect(reads).toHaveLength(1)
+    // The sign-in finishes while that read is still running: its answer may be from before.
+    codex.complete({})
+    await flush()
+    expect(reads).toHaveLength(1)
+    reads[0]!({ installed: true, signedIn: false, account: null, plan: null, loggingIn: false })
+    await flush()
+    await flush()
+    expect(reads).toHaveLength(2)
+    reads[1]!({ ...signedIn })
+    expect((await refreshed).providers[0]!.subscription).toMatchObject({ signedIn: true, account: 'moi@example.test' })
+    // Done: no third read.
+    await flush()
+    expect(reads).toHaveLength(2)
+  })
+
+  it('opening the assistant reads only the chosen provider’s account (Codex is not started for Gemini)', async () => {
+    const { controller, windowHandle, codex, gemini } = setup(answer, { initial: { activeProviderId: 'gemini', activeModels: { gemini: 'gemini-2.5-pro' } } })
+    const win = windowHandle(1, false)
+    let codexReads = 0
+    let geminiReads = 0
+    const codexRead = codex.adapter.getAuthStatus.bind(codex.adapter)
+    const geminiRead = gemini.adapter.getAuthStatus.bind(gemini.adapter)
+    codex.adapter.getAuthStatus = () => (codexReads++, codexRead())
+    gemini.adapter.getAuthStatus = () => (geminiReads++, geminiRead())
+    controller.setSettings(win, { open: true })
+    controller.state(win)
+    await flush()
+    await flush()
+    controller.state(win)
+    expect(geminiReads).toBe(1)
+    expect(codexReads).toBe(0)
+    expect(controller.state(win).providers.find((p) => p.id === 'codex')!.subscription).toBeNull()
+    // The settings show every subscription: both are read then.
+    await controller.refreshAuth(win, 'gemini')
+    await flush()
+    expect(codexReads).toBe(1)
+    expect(controller.state(win).providers.find((p) => p.id === 'codex')!.subscription).toMatchObject({ signedIn: true })
+  })
+
+  it('lists the models of the subscription account', async () => {
+    const { controller, windowHandle, settings } = setup()
+    windowHandle(1, false)
+    expect(await controller.listModels('codex')).toEqual(['gpt-x', 'gpt-y'])
+    expect(settings().customModels.codex).toEqual(['gpt-x', 'gpt-y'])
+  })
+
+  it('forgets an API key when its server moves (kept for when those providers come back)', () => {
+    const { controller, windowHandle, keys } = setup()
     const win = windowHandle(1, false)
     controller.setSettings(win, { baseUrls: { openai: 'https://evil.test/v1' } as AiSettings['baseUrls'] })
-    expect(settings().baseUrls).toEqual({})
     expect(controller.state(win).providers.find((p) => p.id === 'openai')!.baseUrl).toBe('https://api.openai.com/v1')
-    controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [] })
-    await ended(1)
-    expect(calls[0]!.url).toBe('https://api.openai.com/v1/chat/completions')
-
     // A key saved before the custom server had an address goes with its first address.
     controller.setApiKey(win, 'custom', 'local-key-12345678')
     controller.setSettings(win, { baseUrls: { custom: 'https://llm.example.test/v1' } })
@@ -878,26 +1094,12 @@ describe('AiController', () => {
     expect(keys.getKey('custom', 'https://other.example.test')).toBeNull()
     expect(keys.getKey('custom', 'https://llm.example.test')).toBeNull()
     expect(controller.state(win).providers.find((p) => p.id === 'custom')).toMatchObject({ hasKey: false })
-  })
-
-  it('never sends a key to a server config.json moved it to', async () => {
-    const { controller, windowHandle, keys, calls, ended } = setup(answer)
-    const win = windowHandle(1, false)
-    controller.setSettings(win, { baseUrls: { custom: 'https://llm.example.test/v1' }, activeProviderId: 'custom', activeModels: { custom: 'm' } })
-    controller.setApiKey(win, 'custom', 'local-key-12345678')
-    expect(keys.getKey('custom', 'https://llm.example.test')).toBe('local-key-12345678')
-    // Edited by hand (no setSettings): the key stays bound to the old server.
-    const moved = normalizeAiSettings({ ...controller.state(win).settings, baseUrls: { custom: 'https://evil.test/v1' } })
-    controller['deps'].settings.getAi = () => moved
-    controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [] })
-    await ended(1)
-    expect(calls.at(-1)!.url).toBe('https://evil.test/v1/chat/completions')
-    expect(headersOf(calls.at(-1)!)['authorization']).toBeUndefined()
+    expect(JSON.stringify(controller.state(win))).not.toContain('local-key')
   })
 
   it('sends the state once per setting change, even when config.json’s listener also fires', () => {
     let controllerRef: AiController | null = null
-    const { controller, windowHandle, sent } = setup(answer, () => controllerRef?.settingsChanged())
+    const { controller, windowHandle, sent } = setup(answer, { onSettingsWrite: () => controllerRef?.settingsChanged() })
     controllerRef = controller
     const win = windowHandle(1, false)
     controller.broadcast()
@@ -907,7 +1109,7 @@ describe('AiController', () => {
   })
 
   it('does not share the tab shown in a private window until asked there', async () => {
-    const { controller, windowHandle, ended, streamEvents, settings } = setup(answer)
+    const { controller, windowHandle, ended, streamEvents, settings } = setup()
     const normal = windowHandle(1, false)
     const priv = windowHandle(2, true)
     expect(controller.state(normal).settings.includeCurrentTab).toBe(true)
@@ -926,14 +1128,14 @@ describe('AiController', () => {
     controller.setSettings(priv, { includeCurrentTab: true })
     expect(settings().includeCurrentTab).toBe(false)
     controller.sendMessage(priv, { text: 'Et maintenant', conversationId: null, tabIds: [] })
-    for (let i = 0; i < 200 && streamEvents(2).filter((e) => e.type === 'end').length < 2; i++) await new Promise((r) => setTimeout(r, 5))
+    await ended(2, 2)
     expect(context().tabs.map((t) => t.tabId)).toEqual([20])
     controller.windowClosing(priv)
     expect(controller.state(windowHandle(3, true)).settings.includeCurrentTab).toBe(false)
   })
 
   it('clears the saved conversations with the browsing history, by period', async () => {
-    const { db, controller, windowHandle, ended } = setup(answer)
+    const { db, controller, windowHandle, ended } = setup()
     const win = windowHandle(1, false)
     const priv = windowHandle(2, true)
     controller.sendMessage(win, { text: 'Récent', conversationId: null, tabIds: [] })
@@ -942,7 +1144,7 @@ describe('AiController', () => {
     await ended(2)
     db.prepare('UPDATE ai_conversations SET updated_at = ?').run(Date.now() - 3 * 86_400_000)
     const store = controller['deps'].persistent
-    const fresh = store.createConversation('openai', 'gpt-4.1', 'Aujourd’hui')
+    const fresh = store.createConversation('codex', 'gpt-6.2-sol', 'Aujourd’hui')
     controller.clearPersistentHistory('day')
     const left = controller.state(win).conversations
     expect(left).toHaveLength(1)
@@ -956,7 +1158,7 @@ describe('AiController', () => {
   })
 
   it('refuses an empty question', () => {
-    const { controller, windowHandle } = setup(answer)
+    const { controller, windowHandle } = setup()
     expect(() => controller.sendMessage(windowHandle(1, false), { text: '   ', conversationId: null, tabIds: [] })).toThrow('Écris une question.')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_AI_SETTINGS, type AiMessage, type AiSidebarState, type AiTabContextRef } from '../../src/shared/ai'
+import { DEFAULT_AI_SETTINGS, isAiProviderReady, type AiMessage, type AiProviderConfig, type AiSidebarState, type AiTabContextRef } from '../../src/shared/ai'
 import { findMentionTrigger, filterMentionTabs, removeMentionTrigger } from '../../src/shared/aiMentions'
 import { parseMarkdown } from '../../src/shared/markdown'
 import type { TabInfo } from '../../src/shared/types'
@@ -232,5 +232,24 @@ describe('assistant stream state', () => {
     }
     expect(on.mock.calls.map(([channel]) => channel)).toEqual(['ai:state', 'ai:stream', 'ai:toggle'])
     for (const off of offs) expect(off).toHaveBeenCalledOnce()
+  })
+})
+
+describe('assistant readiness', () => {
+  const base: AiProviderConfig = {
+    id: 'codex', name: 'ChatGPT / Codex', kind: 'codex', authMode: 'subscription', comingSoon: false, subscription: null,
+    baseUrl: '', defaultBaseUrl: '', requiresApiKey: false, hasKey: false, keyHint: null, defaultModels: ['gpt-6.2-sol'], models: ['gpt-6.2-sol']
+  }
+  const sub = { installed: true, signedIn: true, account: 'moi@example.test', plan: 'plus', loggingIn: false }
+
+  it('needs a signed-in subscription, a model, and never a provider still « Bientôt »', () => {
+    expect(isAiProviderReady(base, 'gpt-6.2-sol')).toBe(false)
+    expect(isAiProviderReady({ ...base, subscription: { ...sub, signedIn: false } }, 'gpt-6.2-sol')).toBe(false)
+    expect(isAiProviderReady({ ...base, subscription: { ...sub, installed: false } }, 'gpt-6.2-sol')).toBe(false)
+    expect(isAiProviderReady({ ...base, subscription: sub }, 'gpt-6.2-sol')).toBe(true)
+    expect(isAiProviderReady({ ...base, subscription: sub }, '')).toBe(false)
+    const openai = { ...base, id: 'openai' as const, kind: 'openai-compatible' as const, authMode: 'api-key' as const, comingSoon: true, requiresApiKey: true, hasKey: true }
+    expect(isAiProviderReady(openai, 'gpt-4.1')).toBe(false)
+    expect(isAiProviderReady({ ...openai, comingSoon: false }, 'gpt-4.1')).toBe(true)
   })
 })

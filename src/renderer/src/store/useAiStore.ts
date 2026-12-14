@@ -19,6 +19,8 @@ interface AiStore {
   sending: boolean
   view: AiView
   modelListLoading: boolean
+  /** A sign-in, sign-out or account check is in flight. */
+  authBusy: boolean
   error: string | null
   localWidth: number | null
   init: () => () => void
@@ -30,6 +32,9 @@ interface AiStore {
   setApiKey: (providerId: AiProviderId, key: string) => Promise<boolean>
   clearApiKey: (providerId: AiProviderId) => Promise<boolean>
   listModels: (providerId: AiProviderId) => Promise<string[] | null>
+  login: (providerId: AiProviderId) => Promise<boolean>
+  logout: (providerId: AiProviderId) => Promise<boolean>
+  refreshAuth: (providerId: AiProviderId) => Promise<boolean>
   newConversation: () => Promise<boolean>
   selectConversation: (id: string) => Promise<boolean>
   deleteConversation: (id: string) => Promise<boolean>
@@ -124,12 +129,23 @@ export const useAiStore = create<AiStore>((set, get) => {
     return true
   }
 
+  async function auth(invoke: () => Promise<AiSidebarState>): Promise<boolean> {
+    if (get().authBusy) return false
+    set({ authBusy: true })
+    try {
+      return await update(invoke)
+    } finally {
+      set({ authBusy: false })
+    }
+  }
+
   return {
     state: null,
     loading: true,
     sending: false,
     view: 'chat',
     modelListLoading: false,
+    authBusy: false,
     error: null,
     localWidth: null,
 
@@ -188,6 +204,9 @@ export const useAiStore = create<AiStore>((set, get) => {
         set({ modelListLoading: false })
       }
     },
+    login: (providerId) => auth(() => window.zak.invoke('ai:login', providerId)),
+    logout: (providerId) => auth(() => window.zak.invoke('ai:logout', providerId)),
+    refreshAuth: (providerId) => auth(() => window.zak.invoke('ai:refreshAuth', providerId)),
     newConversation: async () => {
       const ok = await update(() => window.zak.invoke('ai:newConversation'))
       if (ok) get().setView('chat')

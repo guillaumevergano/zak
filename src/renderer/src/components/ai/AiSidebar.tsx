@@ -3,6 +3,7 @@ import {
   AI_MAX_CONTEXT_TABS,
   AI_SIDEBAR_MAX_WIDTH,
   AI_SIDEBAR_MIN_WIDTH,
+  isAiProviderReady,
   type AiMessage,
   type AiProviderConfig,
   type AiSidebarState
@@ -151,7 +152,7 @@ export function AiSidebar(): JSX.Element | null {
           key={draftVersion}
           state={state}
           provider={provider}
-          ready={Boolean(model) && (!provider.requiresApiKey || provider.hasKey) && (provider.id !== 'custom' || Boolean(provider.baseUrl))}
+          ready={isAiProviderReady(provider, model)}
           hidden={view !== 'chat'}
           sending={sending}
         />
@@ -225,17 +226,7 @@ function AiChat({ state, provider, ready, hidden, sending }: {
 
   return (
     <div hidden={hidden} className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-      {!ready && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-cream-edge px-3 py-2.5">
-          <p className="flex min-w-0 items-center gap-1.5 text-[12px] text-cream-sub">
-            <ToolIcon name="key-round" size={14} className="text-iris-text" />
-            {provider.requiresApiKey && !provider.hasKey ? t('Une clé API est nécessaire.') : t('Configure ton fournisseur pour commencer.')}
-          </p>
-          <ToolButton kind="ghost" onClick={() => useAiStore.getState().setView('settings')}>
-            {provider.requiresApiKey && !provider.hasKey ? t('Configurer la clé API') : t('Configurer le fournisseur')}
-          </ToolButton>
-        </div>
-      )}
+      {!ready && <SetupBanner provider={provider} />}
       <div
         ref={scrollRef}
         data-testid="ai-messages"
@@ -249,7 +240,13 @@ function AiChat({ state, provider, ready, hidden, sending }: {
           {messages.length > 0 ? messages.map((message) => <ChatMessage key={message.id} message={message} />) : (
             <>
               <h3 className="mb-2 font-serif text-[25px] leading-tight tracking-tight">{t('Que veux-tu explorer ?')}</h3>
-              <p className="mb-3 text-[13px] leading-relaxed text-cream-sub">{t('Pose une question ou joins un onglet avec @.')}</p>
+              <p data-testid="ai-empty-hint" className="mb-3 text-[13px] leading-relaxed text-cream-sub">
+                {ready
+                  ? t('Pose une question sur cet onglet ou tape @ pour en mentionner d’autres.')
+                  : provider.authMode === 'subscription'
+                    ? t('Connecte ton compte {provider} pour poser des questions sur tes onglets.', { provider: provider.name })
+                    : t('Pose une question ou joins un onglet avec @.')}
+              </p>
               {prompts.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {prompts.map((prompt) => (
@@ -292,6 +289,48 @@ function AiChat({ state, provider, ready, hidden, sending }: {
         send={send}
         cancel={() => { void useAiStore.getState().cancel() }}
       />
+    </div>
+  )
+}
+
+/** What is missing before the first question: the CLI, the account, or the key. */
+function SetupBanner({ provider }: { provider: AiProviderConfig }): JSX.Element {
+  const busy = useAiStore((s) => s.authBusy)
+  const sub = provider.subscription
+  const openSettings = (): void => useAiStore.getState().setView('settings')
+  let icon: 'key-round' | 'info' = 'key-round'
+  let text: string
+  let action: JSX.Element
+  if (provider.authMode === 'subscription') {
+    icon = 'info'
+    if (!sub) text = t('Vérification du compte…')
+    else if (!sub.installed) text = provider.id === 'codex' ? t('Codex CLI n’est pas installé.') : t('Gemini CLI n’est pas installé.')
+    else if (sub.loggingIn) text = provider.id === 'codex' ? t('Connexion en cours dans un onglet…') : t('Connexion en cours dans le Terminal…')
+    else text = t('Connecte ton compte {provider} pour commencer.', { provider: provider.name })
+    // A sign-in left unfinished (its tab closed) can always be started again.
+    action = sub?.installed && !sub.signedIn
+      ? (
+        <>
+          <ToolButton kind="primary" testId="ai-banner-login" disabled={busy} onClick={() => void useAiStore.getState().login(provider.id)}>{t('Se connecter')}</ToolButton>
+          <ToolButton kind="ghost" testId="ai-open-settings" onClick={openSettings}>{t('Ouvrir les réglages')}</ToolButton>
+        </>
+      )
+      : <ToolButton kind="ghost" testId="ai-open-settings" onClick={openSettings}>{t('Ouvrir les réglages')}</ToolButton>
+  } else {
+    text = provider.requiresApiKey && !provider.hasKey ? t('Une clé API est nécessaire.') : t('Configure ton fournisseur pour commencer.')
+    action = (
+      <ToolButton kind="ghost" onClick={openSettings}>
+        {provider.requiresApiKey && !provider.hasKey ? t('Configurer la clé API') : t('Configurer le fournisseur')}
+      </ToolButton>
+    )
+  }
+  return (
+    <div data-testid="ai-setup-banner" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-cream-edge px-3 py-2.5">
+      <p className="flex min-w-0 items-center gap-1.5 text-[12px] text-cream-sub">
+        <ToolIcon name={icon} size={14} className="text-iris-text" />
+        {text}
+      </p>
+      <div className="flex flex-wrap gap-1.5">{action}</div>
     </div>
   )
 }

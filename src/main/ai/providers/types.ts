@@ -1,4 +1,4 @@
-import type { AiPromptMessage, AiProviderId, AiProviderKind } from '@shared/ai'
+import type { AiPromptMessage, AiProviderId, AiProviderKind, AiSubscriptionStatus } from '@shared/ai'
 
 /** One message of the conversation sent to a provider (the system prompt included). */
 export type AiChatTurn = AiPromptMessage
@@ -33,6 +33,24 @@ export interface AiProviderAdapter {
   listModels?(options: AiListModelsOptions, signal: AbortSignal): Promise<string[]>
 }
 
+/**
+ * A provider reached through the user's own subscription (an official CLI signed in to their
+ * account): no key, an account instead.
+ */
+export interface AiSubscriptionAdapter extends AiProviderAdapter {
+  getAuthStatus(): Promise<AiSubscriptionStatus>
+  /** Starts the provider's own sign-in; `openUrl` shows its page (https only). */
+  startLogin(openUrl: (url: string) => void): Promise<AiSubscriptionStatus>
+  logout(): Promise<AiSubscriptionStatus>
+  /** The account changed (a sign-in finished, a sign-out): read the status again. */
+  onAuthChanged?(listener: () => void): () => void
+  /** Stops whatever runs in the background (quitting Zak). */
+  dispose?(): void
+}
+
+export const isSubscriptionAdapter = (adapter: AiProviderAdapter): adapter is AiSubscriptionAdapter =>
+  typeof (adapter as Partial<AiSubscriptionAdapter>).getAuthStatus === 'function'
+
 /** The provider answered with an HTTP error (`detail`: its own message, if any, as it gave it). */
 export class AiHttpError extends Error {
   constructor(
@@ -41,6 +59,20 @@ export class AiHttpError extends Error {
   ) {
     super(`HTTP ${status}${detail ? `: ${detail}` : ''}`)
     this.name = 'AiHttpError'
+  }
+}
+
+export type AiErrorKind = 'auth' | 'rate_limit' | 'not_found' | 'network' | 'bad_request' | 'server' | 'stream' | 'config' | 'cancelled'
+
+/** An error ready for the user: its message names the provider and what to do, never a key. */
+export class AiProviderError extends Error {
+  constructor(
+    readonly kind: AiErrorKind,
+    message: string,
+    readonly status?: number
+  ) {
+    super(message)
+    this.name = 'AiProviderError'
   }
 }
 

@@ -238,6 +238,11 @@ export interface InvokeChannels {
   'ai:clearApiKey': { args: [providerId: AiProviderId]; result: AiSidebarState }
   /** The provider's models (Ollama: the installed ones), added to its list. */
   'ai:listModels': { args: [providerId: AiProviderId]; result: string[] }
+  /** Subscription providers (ChatGPT / Codex, Gemini): starts the provider's own sign-in. */
+  'ai:login': { args: [providerId: AiProviderId]; result: AiSidebarState }
+  'ai:logout': { args: [providerId: AiProviderId]; result: AiSidebarState }
+  /** Reads the subscription account again (installed? signed in?). */
+  'ai:refreshAuth': { args: [providerId: AiProviderId]; result: AiSidebarState }
   /** A new conversation starts with the next question. */
   'ai:newConversation': { args: []; result: AiSidebarState }
   'ai:selectConversation': { args: [id: string]; result: AiSidebarState }
@@ -396,6 +401,9 @@ export const INVOKE_CHANNELS = [
   'ai:setApiKey',
   'ai:clearApiKey',
   'ai:listModels',
+  'ai:login',
+  'ai:logout',
+  'ai:refreshAuth',
   'ai:newConversation',
   'ai:selectConversation',
   'ai:deleteConversation',
