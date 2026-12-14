@@ -195,7 +195,8 @@
       }
     },
     "disabledExtensions": { "type": "array", "items": { "type": "string" }, "description": "Ids of extensions switched off." },
-    "onboarded": { "type": "boolean", "description": "The welcome page has been shown." }
+    "onboarded": { "type": "boolean", "description": "The welcome page has been shown." },
+    "lastSeenVersion": { "type": ["string", "null"], "default": null, "description": "The last version of Zak opened (written by Zak at launch). After an update, Zak opens zak://updates/?updated=1 once to show what's new." }
   },
   "$defs": {
     "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }

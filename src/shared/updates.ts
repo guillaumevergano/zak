@@ -22,10 +22,18 @@ export type UpdateStatus =
 export interface UpdatesState {
   current: string
   status: UpdateStatus
-  /** Newer than `current` (newest first), or the notes of `current` itself when nothing is newer; null: GitHub unreachable. */
+  /** Newer than `current` (newest first), or the notes of `current` itself when nothing is newer; null: no notes at all. */
   releases: ReleaseNote[] | null
+  /** Every known release strictly older than the oldest shown release (or than `current`), newest first. */
+  previousReleases: ReleaseNote[]
   /** Every release, on GitHub. */
   allUrl: string
+}
+
+/** A release note bundled from release-notes/<version>.md (virtual:release-notes). */
+export interface BundledReleaseNote {
+  version: string
+  body: string
 }
 
 /** -1, 0 or 1, for versions like 0.3.1 (a « v » before and a pre-release after are ignored). */
@@ -37,6 +45,51 @@ export function compareVersions(a: string, b: string): number {
     if (d !== 0) return d > 0 ? 1 : -1
   }
   return 0
+}
+
+/**
+ * Remote GitHub releases and the notes bundled in the app, deduplicated by version (a remote
+ * release wins: it has its publication date and GitHub URL), newest first. Remote null (offline)
+ * still returns the bundled notes when there are any.
+ */
+export function mergeReleases(remote: ReleaseNote[] | null, bundled: BundledReleaseNote[], repoUrl: string): ReleaseNote[] {
+  const base = repoUrl.replace(/\/$/, '')
+  const byVersion = new Map<string, ReleaseNote>()
+  for (const note of bundled) {
+    const version = note.version.replace(/^v/, '')
+    byVersion.set(version, { version, date: null, body: note.body, url: `${base}/releases/tag/v${version}` })
+  }
+  for (const note of remote ?? []) {
+    const version = note.version.replace(/^v/, '')
+    byVersion.set(version, { ...note, version })
+  }
+  return [...byVersion.values()].sort((a, b) => compareVersions(b.version, a.version))
+}
+
+/**
+ * The bundled notes of versions out already (up to the installed one): notes written in the repo
+ * before a tag must not announce an update that GitHub doesn't have.
+ */
+export function bundledNotesUpTo(bundled: BundledReleaseNote[], current: string): BundledReleaseNote[] {
+  return bundled.filter((note) => compareVersions(note.version, current) <= 0)
+}
+
+/** After an update, the notes open once: only when the previously seen version is older. */
+export function shouldShowPostUpdateNotes(currentVersion: string, lastSeenVersion: string | null): boolean {
+  return lastSeenVersion !== null && compareVersions(currentVersion, lastSeenVersion) > 0
+}
+
+export type NoteSection = 'features' | 'fixes' | 'breaking' | 'other'
+
+/** What a release note's heading is about, for its pill/indicator in zak://updates. */
+export function classifyNoteSection(headingText: string): NoteSection {
+  const text = headingText.toLowerCase()
+  // Words, not pieces of words: « prefix » isn't a fix, « news » isn't new (prefixes such as
+  // « improv » still match « improvements »).
+  if (/\b(breaking|deprecat|incompatible|migration)/.test(text)) return 'breaking'
+  if (/\b(fix|bug|securit|sécurité|correctif)/.test(text)) return 'fixes'
+  if (/\b(new\b|feature|improv|added\b|enhanc|nouveau|amélioration)/.test(text)) return 'features'
+  return 'other'
 }
 
 /** Bold, code and links inside a line. */

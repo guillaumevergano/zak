@@ -978,5 +978,9 @@ export const ES: Record<string, string> = {
   'Toutes les versions sur GitHub': 'Todas las versiones en GitHub',
   'Les notes de version sont écrites en anglais.': 'Las notas de la versión están en inglés.',
   'Pas de notes pour cette version.': 'No hay notas para esta versión.',
-  'Zak {version}': 'Zak {version}'
+  'Zak {version}': 'Zak {version}',
+  'Mise à jour installée': 'Actualización instalada',
+  'Bienvenue dans Zak {version}': 'Te damos la bienvenida a Zak {version}',
+  'Voici les nouveautés, améliorations et correctifs de cette version.': 'Esto es lo nuevo, las mejoras y las correcciones de esta versión.',
+  'Versions précédentes': 'Versiones anteriores'
 }

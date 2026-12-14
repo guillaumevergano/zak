@@ -23,6 +23,8 @@ interface Settings {
   extensionBar: ExtensionBarSettings
   /** The welcome page (zak://welcome) has been shown once. */
   onboarded: boolean
+  /** The last version of Zak opened; after an update the release notes open once. */
+  lastSeenVersion: string | null
   /** Mods in use (folder names in the mods folder), null = Zak's own. */
   mods: { theme: string | null; newtab: string | null }
   /** Zak's MCP server (mcp/ZakMcpServer.ts): off by default; port and token kept across launches. */
@@ -56,7 +58,7 @@ export class SettingsStore {
   private store = new Store<Settings>({
     // The file can be edited by hand or by an AI agent (docs/customize/): changes apply at once.
     watch: true,
-    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS }
+    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, lastSeenVersion: null, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS }
   })
 
   /** Where the settings live (config.json in the profile folder), for « Ouvrir le fichier de réglages ». */
@@ -190,6 +192,15 @@ export class SettingsStore {
 
   setOnboarded(): void {
     this.store.set('onboarded', true)
+  }
+
+  getLastSeenVersion(): string | null {
+    const version = this.store.get('lastSeenVersion')
+    return typeof version === 'string' && version !== '' ? version : null
+  }
+
+  setLastSeenVersion(version: string): void {
+    this.store.set('lastSeenVersion', version)
   }
 
   getGeneral(): GeneralSettings {

@@ -15,3 +15,9 @@ declare module 'virtual:cookies-content' {
   const content: string
   export default content
 }
+
+/** release-notes/<version>.md, bundled at build time (electron.vite.config.ts). */
+declare module 'virtual:release-notes' {
+  const notes: { version: string; body: string }[]
+  export default notes
+}

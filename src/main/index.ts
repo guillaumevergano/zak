@@ -1,5 +1,6 @@
 import { enabledTools } from '@shared/tools'
 import { appearanceCss } from '@shared/appearance'
+import { shouldShowPostUpdateNotes } from '@shared/updates'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, components, dialog, ipcMain, nativeTheme, shell, webContents, type IpcMainInvokeEvent } from 'electron'
@@ -840,16 +841,36 @@ app.whenReady().then(async () => {
   const restored = session.launchWindows(settings.getGeneral().startup)
   // A link that launched the app opens after the restored tabs (in the last window), or alone.
   const launchUrls = links.takePending()
+  // After an update, show what the new version brings in a tab, once per installed version.
+  // Saving the version right away ensures it never opens twice; fresh installs just seed it.
+  const currentVersion = app.getVersion()
+  const lastSeenVersion = settings.getLastSeenVersion()
+  const showPostUpdate = shouldShowPostUpdateNotes(currentVersion, lastSeenVersion)
+  if (showPostUpdate || lastSeenVersion !== currentVersion) settings.setLastSeenVersion(currentVersion)
+  const postUpdateUrl = showPostUpdate ? `${UPDATES_PAGE_URL}?updated=1` : null
   if (restored.length > 0) {
     restored.forEach((tabs, i) => {
-      const opened = i === restored.length - 1 ? launchUrls : []
-      const added = opened.map((url, j) => ({ url, title: url, pinned: false, active: j === 0 }))
+      const last = i === restored.length - 1
+      const opened = last ? launchUrls : []
+      const notes = last && postUpdateUrl !== null
+      const added = [
+        ...opened.map((url, j) => ({ url, title: url, pinned: false, active: !notes && j === 0 })),
+        ...(notes && postUpdateUrl ? [{ url: postUpdateUrl, title: t('Nouveautés de Zak'), pinned: false, active: true }] : [])
+      ]
       const kept = added.length > 0 ? tabs.map((tab) => ({ ...tab, active: false })) : tabs
       windows.create([], { tabs: [...kept, ...added] })
     })
-  } else if (launchUrls.length === 0 && shouldWelcome(settings)) {
+  } else if (launchUrls.length === 0 && postUpdateUrl === null && shouldWelcome(settings)) {
     settings.setOnboarded()
     windows.create([WELCOME_PAGE_URL])
+  } else if (postUpdateUrl !== null) {
+    // The new tab (or the links that launched Zak) behind the release notes, which come in front.
+    const tabs = [
+      ...launchUrls.map((url) => ({ url, title: url, pinned: false, active: false })),
+      ...(launchUrls.length === 0 ? [{ url: NEWTAB_PAGE_URL, title: t('Nouvel onglet'), pinned: false, active: false }] : []),
+      { url: postUpdateUrl, title: t('Nouveautés de Zak'), pinned: false, active: true }
+    ]
+    windows.create([], { tabs })
   } else windows.create(launchUrls)
   links.start((urls) => windows.openFromSystem(urls))
   // Closed only now: on Windows/Linux, no window at all would quit the app.
