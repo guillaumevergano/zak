@@ -134,7 +134,15 @@ export class WindowManager extends EventEmitter<WindowManagerEvents> {
       window.setTitle(active ? `${active.title} — ${app}` : app)
       this.emit('tabs-changed', handle)
     }
-    tabs.on('changed', push)
+    let pushQueued = false
+    tabs.on('changed', () => {
+      if (pushQueued) return
+      pushQueued = true
+      queueMicrotask(() => {
+        pushQueued = false
+        push()
+      })
+    })
     tabs.on('scroll', (tabId, scroll) => {
       if (!window.isDestroyed()) this.sendTo(window, 'tabs:scroll', { tabId, scroll })
     })

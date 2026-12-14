@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, type Session, type WebContents } from 'electron'
-import { ElectronBlocker, adsAndTrackingLists } from '@ghostery/adblocker-electron'
+import { app, webContents, type Session, type WebContents } from 'electron'
+import type { ElectronBlocker } from '@ghostery/adblocker-electron'
 import { parse } from 'tldts-experimental'
 
 /**
@@ -18,65 +18,98 @@ import { parse } from 'tldts-experimental'
  *   must not get (CLAUDE.md §3). Instead main reads the page's classes/ids from an isolated world
  *   and inserts the matching hide rules with `webContents.insertCSS`. Scriptlets are not injected.
  */
-let blockerReady: Promise<ElectronBlocker | null> | null = null
+let blockerReady: Promise<void> | null = null
+let loadedBlocker: ElectronBlocker | null = null
 /** Sessions the blocker is attached to (main + open private windows). Weak: closed sessions drop out. */
 const blockedSessions = new WeakSet<Session>()
+const cosmeticInjectors = new WeakMap<WebContents, CosmeticInjector>()
 
 /** Attaches the blocker to a session. The engine is built (or read from cache) once, then shared. */
-export async function enableAdBlocker(session: Session, guard?: RequestGuard): Promise<void> {
-  const blocker = await (blockerReady ??= loadBlocker())
-  if (blockedSessions.has(session)) return
-
-  // A session has a single onBeforeRequest listener: the guard (phishing protection) runs first,
-  // even when the blocker could not load.
-  session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, cb) => {
-    if (guard?.(details)) cb({ cancel: true })
-    else if (blocker) blocker.onBeforeRequest(details, cb)
-    else cb({})
-  })
-  blockedSessions.add(session)
-  if (!blocker) return
-
-  // Same wiring as Ghostery's BlockingContext, minus its page preload.
-  session.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, cb) => blocker.onHeadersReceived(details, cb))
-
-  if (!cosmeticListening) {
-    cosmeticListening = true
-    app.on('web-contents-created', (_e, wc) => {
-      if (blockedSessions.has(wc.session)) new CosmeticInjector(wc, blocker).attach()
+export function enableAdBlocker(session: Session, guard?: RequestGuard): Promise<void> {
+  if (!blockedSessions.has(session)) {
+    // A session has a single onBeforeRequest listener. The phishing guard must run from
+    // the first request, including while the filter lists are loading or unavailable.
+    session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, cb) => {
+      if (guard?.(details)) cb({ cancel: true })
+      else if (loadedBlocker) loadedBlocker.onBeforeRequest(details, cb)
+      else cb({})
     })
+    session.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, cb) => {
+      if (loadedBlocker) loadedBlocker.onHeadersReceived(details, cb)
+      else cb({})
+    })
+    blockedSessions.add(session)
   }
+
+  if (!blockerReady) {
+    app.on('web-contents-created', (_e, wc) => {
+      if (!blockedSessions.has(wc.session)) return
+      const injector = new CosmeticInjector(wc)
+      cosmeticInjectors.set(wc, injector)
+      injector.attach()
+    })
+    blockerReady = loadBlocker()
+  }
+  return blockerReady
 }
 
 /** Cancels a request before the blocker sees it when it returns true. */
 export type RequestGuard = (details: { url: string; resourceType: string }) => boolean
 
-let cosmeticListening = false
+const MAX_CACHE_AGE = 7 * 86_400_000
 
-async function loadBlocker(): Promise<ElectronBlocker | null> {
+async function loadBlocker(): Promise<void> {
   try {
-    return await ElectronBlocker.fromLists(fetch, FILTER_LISTS, { loadCosmeticFilters: true }, {
-      // The cache is reused as-is, whatever the lists: key it on them so a change rebuilds it.
-      path: join(app.getPath('userData'), `adblock-engine-${listsHash()}.bin`),
-      read: (path) => readFile(path),
-      write: (path, buffer) => writeFile(path, buffer)
-    })
+    const { ElectronBlocker, adsAndTrackingLists } = await import('@ghostery/adblocker-electron')
+    const lists = [
+      ...adsAndTrackingLists,
+      'https://easylist-downloads.adblockplus.org/liste_fr.txt',
+      'https://filters.adtidy.org/extension/ublock/filters/16.txt' // AdGuard Français
+    ]
+    // Key the cache on the list URLs so a configuration change rebuilds it.
+    const hash = createHash('sha1').update(lists.join('\n')).digest('hex').slice(0, 8)
+    const path = join(app.getPath('userData'), `adblock-engine-${hash}.bin`)
+    try {
+      const [buffer, info] = await Promise.all([readFile(path), stat(path)])
+      publishBlocker(ElectronBlocker.deserialize(buffer))
+      if (Date.now() - info.mtimeMs > MAX_CACHE_AGE) {
+        void downloadBlocker(ElectronBlocker, lists, path).catch(logFilterError)
+      }
+      return
+    } catch {
+      // Missing or incompatible cache: rebuild from the lists.
+    }
+
+    await downloadBlocker(ElectronBlocker, lists, path)
   } catch (err) {
-    // Lists unreachable on first launch (offline): browse without blocking rather than fail.
-    console.warn('[adblock] disabled:', err)
-    return null
+    logFilterError(err)
   }
 }
 
-/** Ghostery's ads + tracking lists, plus the French regional lists (uBO's defaults for France). */
-const FILTER_LISTS = [
-  ...adsAndTrackingLists,
-  'https://easylist-downloads.adblockplus.org/liste_fr.txt',
-  'https://filters.adtidy.org/extension/ublock/filters/16.txt' // AdGuard Français
-]
+function logFilterError(err: unknown): void {
+  console.warn('[adblock] could not update filters:', err)
+}
 
-function listsHash(): string {
-  return createHash('sha1').update(FILTER_LISTS.join('\n')).digest('hex').slice(0, 8)
+async function downloadBlocker(engine: typeof ElectronBlocker, lists: string[], path: string): Promise<void> {
+  const blocker = await engine.fromLists(async (url) => {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`Filter download returned HTTP ${response.status}: ${url}`)
+    return response
+  }, lists, { loadCosmeticFilters: true })
+  publishBlocker(blocker)
+  const temp = `${path}.${process.pid}.tmp`
+  try {
+    await writeFile(temp, blocker.serialize())
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
+}
+
+function publishBlocker(blocker: ElectronBlocker): void {
+  loadedBlocker = blocker
+  // Pages may already be visible by the time the engine is ready.
+  for (const wc of webContents.getAllWebContents()) void cosmeticInjectors.get(wc)?.inject()
 }
 
 /** Isolated world used to read the DOM without exposing anything to page scripts. */
@@ -101,16 +134,17 @@ interface DomInfo {
 class CosmeticInjector {
   private cssKey: string | null = null
   private lateTimer: NodeJS.Timeout | null = null
+  private revision = 0
 
-  constructor(
-    private readonly wc: WebContents,
-    private readonly blocker: ElectronBlocker
-  ) {}
+  constructor(private readonly wc: WebContents) {}
 
   attach(): void {
     const wc = this.wc
     wc.on('did-start-navigation', (details) => {
-      if (details.isMainFrame && !details.isSameDocument) this.cssKey = null // CSS is dropped on navigation
+      if (details.isMainFrame && !details.isSameDocument) {
+        this.cssKey = null // CSS is dropped on navigation.
+        this.revision++
+      }
     })
     wc.on('dom-ready', () => void this.inject())
     wc.on('did-stop-loading', () => {
@@ -127,11 +161,12 @@ class CosmeticInjector {
     })
   }
 
-  private async inject(): Promise<void> {
+  async inject(): Promise<void> {
     const wc = this.wc
-    if (wc.isDestroyed()) return
+    if (!loadedBlocker || wc.isDestroyed()) return
     const url = wc.getURL()
     if (!/^https?:/.test(url)) return
+    const revision = ++this.revision
     const { hostname, domain } = parse(url)
 
     let dom: DomInfo | undefined
@@ -140,9 +175,9 @@ class CosmeticInjector {
     } catch {
       // Page navigated away or not scriptable: hostname rules are still applied.
     }
-    if (wc.isDestroyed() || wc.getURL() !== url) return
+    if (wc.isDestroyed() || revision !== this.revision || wc.getURL() !== url) return
 
-    const { active, styles } = this.blocker.getCosmeticsFilters({
+    const { active, styles } = loadedBlocker.getCosmeticsFilters({
       url,
       hostname: hostname ?? '',
       domain: domain ?? '',
@@ -155,11 +190,15 @@ class CosmeticInjector {
       getInjectionRules: false,
       getExtendedRules: false
     })
-    if (!active || !styles) return
-
-    const previous = this.cssKey
     try {
-      this.cssKey = await wc.insertCSS(styles, { cssOrigin: 'user' })
+      const key = active && styles ? await wc.insertCSS(styles, { cssOrigin: 'user' }) : null
+      if (wc.isDestroyed()) return
+      if (revision !== this.revision) {
+        if (key) await wc.removeInsertedCSS(key)
+        return
+      }
+      const previous = this.cssKey
+      this.cssKey = key
       if (previous) await wc.removeInsertedCSS(previous)
     } catch {
       /* destroyed or navigated meanwhile */

@@ -139,7 +139,8 @@ export class Overlay {
     const delta = width - this.lastWidth
     this.lastWidth = width
     const current = this.current
-    if (current?.kind === 'find' || current?.kind === 'suggestions') {
+    if (current === null) return
+    if (current.kind === 'find' || current.kind === 'suggestions') {
       if (current.kind === 'suggestions') {
         this.hide()
         return

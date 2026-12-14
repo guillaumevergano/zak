@@ -38,6 +38,10 @@ interface BrowserStore {
 
 const api = window.zak
 
+function sameValues<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
 export const useBrowserStore = create<BrowserStore>((set, get) => ({
   tabs: [],
   activeId: null,
@@ -58,7 +62,21 @@ export const useBrowserStore = create<BrowserStore>((set, get) => ({
   downloads: [],
   setDownloads: (downloads) => set({ downloads }),
 
-  setTabsState: ({ tabs, activeId, groups, splits }) => set({ tabs, activeId, groups, splits }),
+  setTabsState: ({ tabs, activeId, groups, splits }) =>
+    set(({ scrolls }) => {
+      let next = scrolls
+      const scrolled = Object.keys(scrolls)
+      if (scrolled.length > 0) {
+        const live = new Set(tabs.map((tab) => tab.id))
+        for (const key of scrolled) {
+          const id = Number(key)
+          if (live.has(id)) continue
+          if (next === scrolls) next = { ...scrolls }
+          delete next[id]
+        }
+      }
+      return { tabs, activeId, groups, splits, scrolls: next }
+    }),
 
   moveTabLocally: (id, index) =>
     set(({ tabs }) => {
@@ -76,7 +94,22 @@ export const useBrowserStore = create<BrowserStore>((set, get) => ({
     await api.invoke('tabs:closeAll')
   },
 
-  setSidebar: (sidebar) => set({ sidebar }),
+  setSidebar: (next) =>
+    set(({ sidebar }) => {
+      if (!sidebar) return { sidebar: next }
+      const oldBar = sidebar.extensionBar
+      const newBar = next.extensionBar
+      const sameBar = sameValues(oldBar.order, newBar.order) && sameValues(oldBar.hidden, newBar.hidden)
+        && Object.keys(oldBar.icons).length === Object.keys(newBar.icons).length
+        && Object.entries(oldBar.icons).every(([id, icon]) => newBar.icons[id] === icon)
+      return {
+        sidebar: {
+          ...next,
+          extensionBar: sameBar ? oldBar : newBar,
+          tools: sameValues(sidebar.tools, next.tools) ? sidebar.tools : next.tools
+        }
+      }
+    }),
 
   moveFavoriteLocally: (id, folderId, index, row) =>
     set(({ sidebar }) => {

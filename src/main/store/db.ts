@@ -85,7 +85,11 @@ const MIGRATIONS: string[] = [
   // 11 — a recording shared by a link (hellozak.com/v/<share_id>), and its views as last read.
   `ALTER TABLE recordings ADD COLUMN share_id TEXT;
    ALTER TABLE recordings ADD COLUMN share_link TEXT;
-   ALTER TABLE recordings ADD COLUMN share_views INTEGER NOT NULL DEFAULT 0;`
+   ALTER TABLE recordings ADD COLUMN share_views INTEGER NOT NULL DEFAULT 0;`,
+  // 12 — lookups by favorite container or URL, and ordered tabs for a saved window.
+  `CREATE INDEX IF NOT EXISTS favorites_folder_id ON favorites(folder_id);
+   CREATE INDEX IF NOT EXISTS favorites_url ON favorites(url);
+   CREATE INDEX IF NOT EXISTS tab_sessions_window ON tab_sessions(window_id, tab_index);`
 ]
 
 export function openDatabase(dir: string): Db {

@@ -20,6 +20,7 @@ export class SidebarController {
   private readonly folded = new WeakMap<BrowserWindowHandle, boolean>()
   /** The saved folding as Zak last wrote it: another value means the settings file was edited outside Zak. */
   private savedFolding: boolean
+  private broadcastVersion = 0
 
   constructor(
     private readonly favorites: FavoritesStore,
@@ -46,34 +47,16 @@ export class SidebarController {
 
   /** Adds imported bookmarks (HTML file or another browser's profile), skipping pages already saved. */
   importParsed(parsed: ImportedBookmarks): { favorites: number; folders: number } {
-    const known = new Set(this.favorites.favorites().map((f) => f.url))
-    let favorites = 0
-    let folders = 0
-    const add = (folderId: string | null, link: { title: string; url: string; icon: string | null }): void => {
-      if (known.has(link.url)) return
-      known.add(link.url)
-      this.favorites.addFavorite({ title: link.title, url: link.url, emoji: null, folderId, favicon: link.icon })
-      favorites++
-    }
-    for (const link of parsed.root) add(null, link)
-    for (const folder of parsed.folders) {
-      const fresh = folder.links.filter((l) => !known.has(l.url))
-      if (fresh.length === 0) continue
-      const id = this.favorites.addFolder({ name: folder.name, emoji: '📁' })
-      folders++
-      for (const link of fresh) add(id, link)
-    }
-    this.broadcast()
-    return { favorites, folders }
+    return this.change(() => this.favorites.importBookmarks(parsed))
   }
 
   /** The sidebar as one window shows it (its own folding); without a window, the saved setting. */
   state(handle?: BrowserWindowHandle): SidebarState {
-    const layout = this.settings.getSidebar()
-    if (handle) {
-      if (!this.folded.has(handle)) this.folded.set(handle, layout.collapsed)
-      layout.collapsed = this.folded.get(handle)!
-    }
+    const shared = this.sharedState(this.settings.getSidebar())
+    return handle ? this.forWindow(shared, handle) : shared
+  }
+
+  private sharedState(layout: SidebarLayout): SidebarState {
     return {
       folders: this.favorites.folders(),
       favorites: this.favorites.favorites(),
@@ -83,10 +66,19 @@ export class SidebarController {
     }
   }
 
+  private forWindow(state: SidebarState, handle: BrowserWindowHandle): SidebarState {
+    const collapsed = this.folded.get(handle) ?? state.layout.collapsed
+    this.folded.set(handle, collapsed)
+    return { ...state, layout: { ...state.layout, collapsed } }
+  }
+
   /** Runs a change, then refreshes every window. */
   change<T>(fn: () => T): T {
+    const version = this.broadcastVersion
     const result = fn()
-    this.broadcast()
+    // Settings writes can broadcast synchronously. An unchanged saved value can still change
+    // one window's folding, so send it here when the settings listener did not run.
+    if (this.broadcastVersion === version) this.broadcast()
     return result
   }
 
@@ -169,16 +161,19 @@ export class SidebarController {
     ]).popup({ window: handle.window })
   }
 
-  /** Pushes the sidebar state (favorites, layout, extension bar) to every window. */
-  /** After any change, also one made to the settings file outside Zak. */
+  /** Pushes the sidebar state after any change, including edits to the settings file. */
   broadcast(): void {
+    this.broadcastVersion++
     const saved = this.settings.getSidebar()
+    const handles = this.windows.all()
     // Folded or unfolded in the settings file, by hand or by an agent: every window follows.
     if (saved.collapsed !== this.savedFolding) {
-      for (const each of this.windows.all()) this.folded.set(each, saved.collapsed)
+      for (const handle of handles) this.folded.set(handle, saved.collapsed)
     }
     this.savedFolding = saved.collapsed
     this.windows.setTabsPosition(saved.tabs)
-    for (const handle of this.windows.all()) this.windows.send(handle, 'sidebar:state', this.state(handle))
+    if (handles.length === 0) return
+    const shared = this.sharedState(saved)
+    for (const handle of handles) this.windows.send(handle, 'sidebar:state', this.forWindow(shared, handle))
   }
 }

@@ -54,7 +54,8 @@ export class ModsManager {
   readonly dir: string
   private mods: ModInfo[] = []
   /** CSS inserted per webContents, to replace it when the theme changes. */
-  private inserted = new Map<WebContents, string>()
+  private readonly inserted = new WeakMap<WebContents, string>()
+  private readonly tracked = new WeakSet<WebContents>()
   private watcher: FSWatcher | null = null
   private listeners: (() => void)[] = []
   /** Zak's own look (zak://appearance), inserted after the mod's theme so it wins. */
@@ -102,14 +103,12 @@ export class ModsManager {
   /** Rescans the folder and applies the theme everywhere again. */
   refresh(): void {
     this.scan()
-    for (const wc of [...this.inserted.keys()]) if (wc.isDestroyed()) this.inserted.delete(wc)
     for (const wc of allWebContents.getAllWebContents()) if (!wc.isDestroyed() && this.themed(wc)) void this.applyTheme(wc)
     for (const listener of this.listeners) listener()
   }
 
   /** The theme or the appearance changed: every interface view and internal page gets it again. */
   reapply(): void {
-    for (const wc of [...this.inserted.keys()]) if (wc.isDestroyed()) this.inserted.delete(wc)
     for (const wc of allWebContents.getAllWebContents()) if (!wc.isDestroyed() && this.themed(wc)) void this.applyTheme(wc)
   }
 
@@ -161,7 +160,15 @@ export class ModsManager {
     const previous = this.inserted.get(wc)
     this.inserted.delete(wc)
     try {
-      if (css) this.inserted.set(wc, await wc.insertCSS(css))
+      if (css) {
+        const key = await wc.insertCSS(css)
+        if (wc.isDestroyed()) return
+        if (!this.tracked.has(wc)) {
+          this.tracked.add(wc)
+          wc.once('destroyed', () => this.inserted.delete(wc))
+        }
+        this.inserted.set(wc, key)
+      }
       if (previous) await wc.removeInsertedCSS(previous)
     } catch {
       /* navigated or closed meanwhile */

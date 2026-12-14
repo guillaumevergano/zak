@@ -349,6 +349,7 @@ app.whenReady().then(async () => {
   // Usually instant; on first launch the CDM download takes a few seconds: show why nothing opens.
   let splash: BrowserWindow | null = null
   const splashTimer = setTimeout(() => (splash = showSplash()), 400)
+  const swipeEnabled = twoFingerSwipeEnabled()
   await waitForWidevine()
   clearTimeout(splashTimer)
 
@@ -357,6 +358,8 @@ app.whenReady().then(async () => {
   // Not awaited: the cached lists load in a moment, the first download must not delay the window.
   const safeBrowsing = new SafeBrowsing(() => settings.getGeneral().safeBrowsing)
   void safeBrowsing.start()
+  const guard = safeBrowsing.guard.bind(safeBrowsing)
+  void enableAdBlocker(browsingSession, guard)
   const pip = new PipController(() => settings.getPip())
   const windows = new WindowManager(sessions, pip)
   const miniPlayer = new MiniPlayer(windows)
@@ -390,7 +393,7 @@ app.whenReady().then(async () => {
   TabManager.colorScheme = siteScheme
   // Before the first window: its first page gets the swipe too (a few ms).
   // ZAK_SWIPE: 1 / 0 forces it on / off (e2e tests).
-  TabManager.swipeNavigation = process.env['ZAK_SWIPE'] === '1' || ((await twoFingerSwipeEnabled()) && process.env['ZAK_SWIPE'] !== '0')
+  TabManager.swipeNavigation = process.env['ZAK_SWIPE'] === '1' || ((await swipeEnabled) && process.env['ZAK_SWIPE'] !== '0')
   // Cookie banners answered by Zak (§6.8), in every tab.
   const cookieTool = new CookieTool(() => settings.getTools().cookies)
   TabManager.cookies = cookieTool
@@ -533,7 +536,6 @@ app.whenReady().then(async () => {
     }
   }
   const refreshMenu = (): void => installAppMenu(windows, menuCommands)
-  refreshMenu()
   recordTool.onChange = refreshMenu
   const profileState = () => ({ current: currentProfile, list: profiles.list() })
   /** The menu lists the profiles; window titles show this one's name once there are several. */
@@ -626,7 +628,7 @@ app.whenReady().then(async () => {
       return null
     },
     'extensions/bar': () => settings.getExtensionBar(),
-    'extensions/setBar': (bar) => sidebar.change(() => settings.setExtensionBar(bar)),
+    'extensions/setBar': (bar) => settings.setExtensionBar(bar),
     'extensions/setEnabled': async ({ id, enabled }) => {
       await extensions.setEnabled(id, enabled)
       return null
@@ -664,7 +666,7 @@ app.whenReady().then(async () => {
       extensionBar: settings.getExtensionBar()
     }),
     'settings/listExtensions': async () => ({ tools: enabledTools(settings.getTools()), extensions: await extensions.list() }),
-    'settings/setExtensionBar': (bar) => sidebar.change(() => settings.setExtensionBar(bar)),
+    'settings/setExtensionBar': (bar) => settings.setExtensionBar(bar),
     'settings/importBookmarks': async () => {
       const result = await dialog.showOpenDialog({
         title: t('Importer des favoris'),
@@ -825,8 +827,6 @@ app.whenReady().then(async () => {
     }
   }
   handleInternalProtocol(browsingSession, internalApi)
-  const guard = safeBrowsing.guard.bind(safeBrowsing)
-  await enableAdBlocker(browsingSession, guard)
   // Private windows (§6.3): internal pages and the built-in ad blocker, but no extensions.
   sessions.onPrivateSession = (ses) => {
     // zak://downloads of a private window lists that window's downloads only.

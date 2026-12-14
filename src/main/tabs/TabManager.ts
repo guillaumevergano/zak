@@ -399,6 +399,8 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     const index = this.order.indexOf(id)
     const partner = partnerOf(this.splits, id)
     if (tab.favoriteId === null) this.remember(tab, index)
+    // Closed in HTML full screen (⌘W on a video): the window leaves full screen with it.
+    if (this.fullScreenTab === id) this.leaveFullScreen(id)
     this.order.splice(index, 1)
     this.tabs.delete(id)
     this.shown.delete(id)
@@ -883,6 +885,8 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
   }
 
   private dispose(tab: Tab): void {
+    tab.unwire.forEach((off) => off())
+    tab.unwire = []
     this.lent.delete(tab.id)
     this.emit('removed', tab.wc)
     if (!this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view)
@@ -1043,18 +1047,25 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
       if (this.activeId === tab.id && !wc.isDestroyed()) this.focusChrome?.()
     }
     const timers: NodeJS.Timeout[] = []
-    const stop = (): void => {
+    const clearPostLoad = (): void => {
       timers.forEach(clearTimeout)
+      timers.length = 0
+    }
+    const stop = (): void => {
+      clearPostLoad()
+      clearTimeout(deadline)
       if (!wc.isDestroyed()) {
         wc.off('focus', giveBack)
         wc.off('did-stop-loading', onLoaded)
         wc.off('input-event', onInput)
+        wc.off('destroyed', stop)
       }
     }
     // about:blank loads first (userAgent.ts): wait for the real page. Windows may hand the page
     // the focus a little after it loads, without a `focus` event: check again for a moment.
     const onLoaded = (): void => {
       if (wc.getURL() === 'about:blank') return
+      clearPostLoad()
       for (const ms of [50, 300, 800, 1500]) {
         timers.push(
           setTimeout(() => {
@@ -1071,8 +1082,9 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     wc.on('focus', giveBack)
     wc.on('did-stop-loading', onLoaded)
     wc.on('input-event', onInput)
-    timers.push(setTimeout(stop, 10_000))
+    const deadline = setTimeout(stop, 10_000)
     wc.once('destroyed', stop)
+    tab.unwire.push(stop)
   }
 
   /**

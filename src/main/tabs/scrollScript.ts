@@ -39,11 +39,17 @@ function install(nonce: string): void {
   const state: State = { nonce, last: '', pending: false, schedule: () => {} }
   g.__zakScroll = state
 
+  const root = document.documentElement
+  let locked = false
+  let lockDirty = true
   const measure = (): void => {
     state.pending = false
-    const el = document.scrollingElement ?? document.documentElement
-    // A page that doesn't scroll (overflow hidden, a modal open…): no indicator.
-    const locked = getComputedStyle(el).overflowY === 'hidden' || getComputedStyle(document.body ?? el).overflowY === 'hidden'
+    const el = document.scrollingElement ?? root
+    if (lockDirty) {
+      // A page that doesn't scroll (overflow hidden, a modal open…): no indicator.
+      locked = getComputedStyle(el).overflowY === 'hidden' || getComputedStyle(document.body ?? el).overflowY === 'hidden'
+      lockDirty = false
+    }
     const viewport = Math.round(el.clientHeight)
     const height = locked ? viewport : Math.round(el.scrollHeight)
     const message = `${Math.round(el.scrollTop)},${height},${viewport}`
@@ -52,16 +58,46 @@ function install(nonce: string): void {
     console.debug(`zakscroll:${state.nonce}:${message}`)
   }
   state.schedule = (force) => {
-    if (force) state.last = ''
+    if (force) {
+      state.last = ''
+      lockDirty = true
+    }
     if (state.pending) return
     state.pending = true
     requestAnimationFrame(measure)
   }
   const schedule = (): void => state.schedule()
-  addEventListener('scroll', schedule, { passive: true })
-  addEventListener('resize', schedule)
-  const observer = new ResizeObserver(schedule)
-  observer.observe(document.documentElement)
-  if (document.body) observer.observe(document.body)
+  const refresh = (): void => {
+    lockDirty = true
+    schedule()
+  }
+  const onScroll = (): void => {
+    // A scroll event while cached as locked (e.g., `:has()` lock released without html/body mutation) re-checks once.
+    if (locked) lockDirty = true
+    schedule()
+  }
+  addEventListener('scroll', onScroll, { passive: true })
+  addEventListener('resize', refresh)
+  const resize = new ResizeObserver(refresh)
+  resize.observe(root)
+  let body: HTMLElement | null = null
+  const mutations = new MutationObserver(() => {
+    if (body !== document.body) watchRoots()
+    refresh()
+  })
+  const watchRoots = (): void => {
+    if (body) resize.unobserve(body)
+    body = document.body
+    mutations.disconnect()
+    // Every attribute of <html> and <body>: scroll locks also come as data-* (Radix / shadcn's
+    // data-scroll-locked), not only class or style.
+    const attributes = { attributes: true }
+    mutations.observe(root, { ...attributes, childList: true })
+    if (body) {
+      resize.observe(body)
+      mutations.observe(body, attributes)
+    }
+  }
+  watchRoots()
   schedule()
 }

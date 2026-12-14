@@ -225,9 +225,9 @@ function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
   // A small distance keeps a plain click a click (activate, open) rather than a drag.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const [dragging, setDragging] = useState<{ kind: DndKind; id: string } | null>(null)
-  const tabs = useBrowserStore((s) => s.tabs)
-  const sidebar = useBrowserStore((s) => s.sidebar)
   const mergeTarget = useBrowserStore((s) => s.mergeTarget)
+  const ghostTab = useBrowserStore((s) => dragging?.kind === 'tab' ? s.tabs.find((t) => t.id === Number(dragging.id)) : undefined)
+  const ghostFavorite = useBrowserStore((s) => dragging?.kind === 'fav' ? s.sidebar?.favorites.find((f) => f.id === dragging.id) : undefined)
   const setMergeTarget = (id: number | null): void => {
     if (useBrowserStore.getState().mergeTarget !== id) useBrowserStore.getState().setMergeTarget(id)
   }
@@ -326,9 +326,6 @@ function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
       if (index >= 0) void api.invoke('folders:move', from.id, index)
     }
   }
-
-  const ghostTab = dragging?.kind === 'tab' ? tabs.find((t) => t.id === Number(dragging.id)) : undefined
-  const ghostFavorite = dragging?.kind === 'fav' ? sidebar?.favorites.find((f) => f.id === dragging.id) : undefined
 
   return (
     <DndContext

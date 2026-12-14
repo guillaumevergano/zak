@@ -35,6 +35,12 @@ test("the page's own scrollbar gives way to a thin indicator next to the page", 
   await chrome.mouse.up()
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(500)
 
+  // A modal can lock scrolling without changing the page's height.
+  await page.evaluate(() => (document.body.style.overflowY = 'hidden'))
+  await expect(thumb).toHaveCount(0)
+  await page.evaluate(() => document.body.style.removeProperty('overflow-y'))
+  await expect(thumb).toBeVisible()
+
   // A page that doesn't scroll: no indicator.
   await page.evaluate(() => (document.querySelector('div')!.style.height = '10px'))
   await expect(thumb).toHaveCount(0)
