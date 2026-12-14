@@ -2,7 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { firstChrome, forceClose, launch, pageAt, visit } from './helpers'
+import { appEnv, firstChrome, forceClose, launch, pageAt, visit } from './helpers'
 
 const root = join(__dirname, '../..')
 const electronPath = require('electron') as unknown as string
@@ -29,7 +29,7 @@ test('a new profile is created from the settings and opens as a separate Zak', a
   const work = await electron.launch({
     executablePath: electronPath,
     args: [root, `--zak-profile=${opened![0]}`],
-    env: { ...process.env, ZAK_PROFILES_DIR: profilesDir, ZAK_LANG: 'fr', ZAK_E2E: '1' }
+    env: { ...appEnv(), ZAK_PROFILES_DIR: profilesDir, ZAK_LANG: 'fr', ZAK_E2E: '1' }
   })
   try {
     const workChrome = await firstChrome(work)

@@ -52,7 +52,8 @@ model = "o4"
 
   it('tells which agents are installed and connected', () => {
     const home = mkdtempSync(join(tmpdir(), 'zak-agents-'))
-    const paths = { home, platform: 'darwin' as const, appData: join(home, 'AppData') }
+    // Isolated from the machine running the tests: no system folders, no $CODEX_HOME.
+    const paths = { home, platform: 'darwin' as const, appData: join(home, 'AppData'), codexHome: join(home, '.codex'), systemBinDirs: [] }
     expect(agentStatus(paths).map((a) => a.installed)).toEqual([false, false, false])
     mkdirSync(join(home, '.codex'))
     writeFileSync(join(home, '.codex', 'config.toml'), withCodexServer('', run))

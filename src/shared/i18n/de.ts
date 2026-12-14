@@ -119,6 +119,7 @@ export const DE: Record<string, string> = {
   'Dossier de téléchargement': 'Download-Ordner',
   'afficher un mot de passe enregistré': 'ein gespeichertes Passwort anzeigen',
   'Adresse ou mot de passe manquant': 'Adresse oder Passwort fehlt',
+  'Le trousseau du système n’est pas disponible : Zak n’enregistre pas de mot de passe.': 'Der Schlüsselbund des Systems ist nicht verfügbar: Zak speichert keine Passwörter.',
   'Importer des mots de passe': 'Passwörter importieren',
   'Mots de passe (CSV)': 'Passwörter (CSV)',
   'exporter vos mots de passe': 'Ihre Passwörter exportieren',

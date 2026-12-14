@@ -119,6 +119,7 @@ export const IT: Record<string, string> = {
   'Dossier de téléchargement': 'Cartella dei download',
   'afficher un mot de passe enregistré': 'mostrare una password salvata',
   'Adresse ou mot de passe manquant': 'Indirizzo o password mancante',
+  'Le trousseau du système n’est pas disponible : Zak n’enregistre pas de mot de passe.': 'Il portachiavi del sistema non è disponibile: Zak non salva password.',
   'Importer des mots de passe': 'Importa password',
   'Mots de passe (CSV)': 'Password (CSV)',
   'exporter vos mots de passe': 'esportare le tue password',

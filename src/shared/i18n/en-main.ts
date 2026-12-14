@@ -130,6 +130,7 @@ export const EN_MAIN: Record<string, string> = {
   'Dossier de téléchargement': 'Download folder',
   'afficher un mot de passe enregistré': 'show a saved password',
   'Adresse ou mot de passe manquant': 'Missing address or password',
+  'Le trousseau du système n’est pas disponible : Zak n’enregistre pas de mot de passe.': 'The system keychain isn’t available: Zak doesn’t save passwords.',
   'Importer des mots de passe': 'Import passwords',
   'Mots de passe (CSV)': 'Passwords (CSV)',
   'exporter vos mots de passe': 'export your passwords',

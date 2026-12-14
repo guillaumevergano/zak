@@ -87,10 +87,16 @@ export interface AgentPaths {
   home: string
   platform: NodeJS.Platform
   appData: string
+  /** Codex's folder; by default `$CODEX_HOME`, else `~/.codex`. Pass it to ignore the environment. */
+  codexHome?: string
+  /** System folders where installers put `claude` (default: Homebrew's and /usr/local/bin). `[]` = none. */
+  systemBinDirs?: string[]
 }
 
+const DEFAULT_SYSTEM_BIN_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
+
 export function codexConfigPath(p: AgentPaths): string {
-  return join(process.env['CODEX_HOME'] ?? join(p.home, '.codex'), 'config.toml')
+  return join(p.codexHome ?? process.env['CODEX_HOME'] ?? join(p.home, '.codex'), 'config.toml')
 }
 
 export function desktopConfigPath(p: AgentPaths): string {
@@ -105,8 +111,7 @@ export function findClaudeCli(p: AgentPaths): string | null {
       : [
           join(p.home, '.local', 'bin', 'claude'),
           join(p.home, '.claude', 'local', 'claude'),
-          '/opt/homebrew/bin/claude',
-          '/usr/local/bin/claude',
+          ...(p.systemBinDirs ?? DEFAULT_SYSTEM_BIN_DIRS).map((dir) => join(dir, 'claude')),
           join(p.home, '.npm-global', 'bin', 'claude')
         ]
   return candidates.find((c) => existsSync(c)) ?? null

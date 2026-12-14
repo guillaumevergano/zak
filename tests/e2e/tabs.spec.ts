@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { clickMenu, firstChrome, forceClose } from './helpers'
+import { appEnv, clickMenu, firstChrome, forceClose } from './helpers'
 
 const root = join(__dirname, '../..')
 // The castLabs Electron binary (the `electron` package exports its path).
@@ -15,7 +15,7 @@ test.beforeAll(async () => {
     executablePath: electronPath,
     args: [root],
     env: {
-      ...process.env,
+      ...appEnv(),
       // Kept between runs: the Widevine CDM and the ad-block lists are downloaded only once.
       ZAK_USER_DATA: join(tmpdir(), 'zak-e2e'),
       ZAK_LANG: 'fr',

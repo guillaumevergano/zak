@@ -1,6 +1,6 @@
 import { t } from '@shared/i18n'
 import { readFile, writeFile } from 'node:fs/promises'
-import { dialog, safeStorage, systemPreferences } from 'electron'
+import { app, dialog, safeStorage, systemPreferences } from 'electron'
 import type { InternalApiRoutes } from '@shared/ipc'
 import { parseLoginsCsv, toLoginsCsv } from './csv'
 import { loginOrigin, type Cipher, type PasswordStore } from './PasswordStore'
@@ -28,8 +28,9 @@ let unlockedUntil = 0
 /** Touch ID (macOS) before showing or exporting passwords; elsewhere the session is trusted. */
 async function unlock(reason: string): Promise<boolean> {
   if (Date.now() < unlockedUntil) return true
-  // e2e tests (ZAK_E2E) can't touch the sensor.
-  if (process.platform === 'darwin' && process.env['ZAK_E2E'] !== '1' && systemPreferences.canPromptTouchID()) {
+  // e2e tests (ZAK_E2E) can't touch the sensor; a packaged build always asks, whatever its environment.
+  const e2e = process.env['ZAK_E2E'] === '1' && !app.isPackaged
+  if (process.platform === 'darwin' && !e2e && systemPreferences.canPromptTouchID()) {
     try {
       await systemPreferences.promptTouchID(reason)
     } catch {
@@ -46,18 +47,25 @@ type Routes = {
   ) => InternalApiRoutes[R]['result'] | Promise<InternalApiRoutes[R]['result']>
 }
 
+/** Like saving after a sign-in: no password is written where the profile alone would reveal it. */
+function requireSafeKeychain(): void {
+  if (!keychainIsSafe()) throw new Error(t('Le trousseau du système n’est pas disponible : Zak n’enregistre pas de mot de passe.'))
+}
+
 /** zak://passwords. */
 export function passwordRoutes(store: PasswordStore): Routes {
   return {
     'passwords/list': () => store.list(),
     'passwords/reveal': async ({ id }) => ((await unlock(t('afficher un mot de passe enregistré'))) ? store.password(id) : null),
     'passwords/add': ({ url, username, password }) => {
+      requireSafeKeychain()
       const origin = loginOrigin(/^https?:\/\//i.test(url) ? url : `https://${url}`)
       if (!origin || password === '') throw new Error(t('Adresse ou mot de passe manquant'))
       store.save(origin, username.trim(), password)
       return store.list()
     },
     'passwords/update': ({ id, username, password }) => {
+      requireSafeKeychain()
       store.update(id, { username: username?.trim(), password })
       return store.list()
     },
@@ -66,6 +74,7 @@ export function passwordRoutes(store: PasswordStore): Routes {
       return store.list()
     },
     'passwords/import': async () => {
+      requireSafeKeychain()
       const result = await dialog.showOpenDialog({
         title: t('Importer des mots de passe'),
         properties: ['openFile'],

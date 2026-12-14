@@ -1,6 +1,6 @@
 import { t } from '@shared/i18n'
 import { EventEmitter } from 'node:events'
-import { WebContentsView, type BaseWindow, type Session, type WebContents } from 'electron'
+import { WebContentsView, type BaseWindow, type BrowserWindow, type Session, type WebContents } from 'electron'
 import type { LayoutInsets, PageScroll, Rect, TabGroupInfo, TabId, TabInfo, TabSplitInfo, TabsState } from '@shared/types'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { SCROLL_PREFIX, SCROLL_WORLD_ID, scrollScript, scrollToScript } from './scrollScript'
@@ -11,6 +11,7 @@ import { clampRatio, splitRects, SPLIT_ZOOM } from '@shared/split'
 import { manageIdentity, trackIdentitySetup } from '../userAgent'
 import { NEW_TAB_URL, errorPageUrl, failedUrlOf, isNewTabUrl, toUrl, type SearchEngine } from '@shared/url'
 import { isInternalUrl } from '../internal/InternalProtocol'
+import { installNavigationGuards } from './navigationGuards'
 import type { SiteColorScheme } from './colorScheme'
 import { INTERNAL_FAVICON } from '../internal/favicon'
 import { blockedThreat } from '../safety/SafeBrowsing'
@@ -1074,6 +1075,20 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     wc.once('destroyed', stop)
   }
 
+  /**
+   * A popup a page opened (OAuth sign-in): Chrome's identity, no window dragging, the same guards,
+   * and the same again for a popup it opens in turn. What it opens as a link goes to a tab.
+   */
+  private wirePopup(popup: BrowserWindow): void {
+    const pwc = popup.webContents
+    void trackIdentitySetup(manageIdentity(pwc))
+    pwc.on('dom-ready', () => void pwc.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {}))
+    pwc.on('did-create-window', (next) => this.wirePopup(next))
+    installNavigationGuards(pwc, (url, active) => {
+      if (!this.window.isDestroyed()) this.create(url, { active })
+    })
+  }
+
   /** Listens to the page for this manager, keeping a way to stop (the tab may move to another window). */
   private wireEvents(tab: Tab): void {
     const emitter = tab.wc as unknown as NodeJS.EventEmitter
@@ -1169,31 +1184,12 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     wc.on('leave-html-full-screen', () => this.leaveFullScreen(tab.id))
     // Pages (and extensions, e.g. Dashlane's login tab) can close themselves: drop the tab.
     wc.once('destroyed', () => this.close(tab.id))
-    // OAuth popups (e.g. "Sign in with Google") must look like Chrome too.
-    wc.on('did-create-window', (popup) => {
-      void trackIdentitySetup(manageIdentity(popup.webContents))
-      popup.webContents.on('dom-ready', () => void popup.webContents.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {}))
-    })
+    // OAuth popups (e.g. "Sign in with Google") must look like Chrome too, and get the same guards.
+    wc.on('did-create-window', (popup) => this.wirePopup(popup))
 
-    // Like chrome:// in Chrome, internal pages are reached from the omnibox or our menus only:
-    // a web page can't navigate to them, frame them, redirect to them or open them.
-    const fromInternal = (): boolean => isInternalUrl(wc.getURL())
-    wc.on('will-frame-navigate', (details) => {
-      if (isInternalUrl(details.url) && !(details.isMainFrame && fromInternal())) details.preventDefault()
-    })
-    wc.on('will-redirect', (details) => {
-      if (isInternalUrl(details.url)) details.preventDefault()
-    })
-
-    wc.setWindowOpenHandler(({ url, disposition, features }) => {
-      if (isInternalUrl(url) && !fromInternal()) return { action: 'deny' }
-      // OAuth-style popups (explicit size or `popup` feature) get a real window in the same session.
-      if (disposition === 'new-window' || /(^|,)\s*(popup|width|height)\b/.test(features)) {
-        return { action: 'allow' }
-      }
+    installNavigationGuards(wc, (url, active) => {
       // Like Chrome, links open right after the tab they come from.
-      this.create(url, { active: disposition !== 'background-tab', index: this.order.indexOf(tab.id) + 1 })
-      return { action: 'deny' }
+      this.create(url, { active, index: this.order.indexOf(tab.id) + 1 })
     })
   }
 }

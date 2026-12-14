@@ -3,6 +3,7 @@ import { extname, join, normalize, sep } from 'node:path'
 import { app, webContents as allWebContents, type WebContents } from 'electron'
 import type { ModInfo } from '@shared/types'
 import { INTERNAL_SCHEME } from '@shared/ipc'
+import { safeDecodePath } from '../internal/InternalProtocol'
 
 /**
  * Mods (docs/customize/): folders in the profile's « mods » folder that reshape Zak itself, with no
@@ -121,7 +122,9 @@ export class ModsManager {
     const mod = this.active('newtab')
     if (!mod?.newtab) return null
     const root = join(this.dir, mod.id)
-    const file = normalize(join(root, pathname === '/' ? mod.newtab : decodeURIComponent(pathname)))
+    const relative = pathname === '/' ? mod.newtab : safeDecodePath(pathname)
+    if (relative === null) return new Response('Adresse invalide', { status: 400 })
+    const file = normalize(join(root, relative))
     if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
       return new Response('Introuvable', { status: 404 })
     }

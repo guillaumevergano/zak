@@ -56,9 +56,9 @@ export function handleInternalProtocol(ses: Session, api: InternalApiHandlers): 
       const route = url.pathname.slice(6)
       const owner = route.slice(0, route.indexOf('/'))
       if (!SHARED_ROUTES[page]?.includes(owner)) return text(403, 'Interdit')
-      return callApi(api, route, request)
+      return callApi(api, page, route, request)
     }
-    if (url.pathname.startsWith('/api/')) return callApi(api, `${page}/${url.pathname.slice(5)}`, request)
+    if (url.pathname.startsWith('/api/')) return callApi(api, page, `${page}/${url.pathname.slice(5)}`, request)
 
     // A new tab mod (mods/ModsManager.ts) replaces the page, with its own sandbox (CSP).
     if (page === 'newtab' && newtabOverride) {
@@ -86,8 +86,27 @@ export function handleInternalProtocol(ses: Session, api: InternalApiHandlers): 
   })
 }
 
-async function callApi(api: InternalApiHandlers, route: string, request: Request): Promise<Response> {
-  if (request.method !== 'POST' || request.headers.get(INTERNAL_API_HEADER) !== '1') return text(403, 'Interdit')
+/**
+ * Is this API call made by the internal page itself? A POST with our header, and, when the browser
+ * says where the call comes from (it does for POST), from zak://<page> and nowhere else.
+ */
+export function isInternalApiCall(page: string, method: string, headers: Headers): boolean {
+  if (method !== 'POST' || headers.get(INTERNAL_API_HEADER) !== '1') return false
+  const origin = headers.get('Origin')
+  return origin === null || origin.toLowerCase().replace(/\/$/, '') === `${INTERNAL_SCHEME}://${page}`
+}
+
+/** `pathname` decoded, or null when its percent-encoding is malformed. */
+export function safeDecodePath(pathname: string): string | null {
+  try {
+    return decodeURIComponent(pathname)
+  } catch {
+    return null
+  }
+}
+
+async function callApi(api: InternalApiHandlers, page: InternalPage, route: string, request: Request): Promise<Response> {
+  if (!isInternalApiCall(page, request.method, request.headers)) return text(403, 'Interdit')
   if (!(INTERNAL_API_ROUTES as readonly string[]).includes(route)) return text(404, 'Route inconnue')
   try {
     const raw = await request.text()
@@ -107,7 +126,9 @@ async function serveAsset(page: InternalPage, pathname: string, search: string):
   if (devServer) return net.fetch(`${devServer}${entry}${search}`)
 
   const root = join(__dirname, '../renderer')
-  const file = normalize(join(root, decodeURIComponent(entry)))
+  const decoded = safeDecodePath(entry)
+  if (decoded === null) return text(400, 'Adresse invalide')
+  const file = normalize(join(root, decoded))
   if (!file.startsWith(root + sep)) return text(404, 'Introuvable')
   try {
     return await net.fetch(pathToFileURL(file).toString())

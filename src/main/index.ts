@@ -241,7 +241,10 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('favorites:add', (_e, input) => sidebar.change(() => favorites.addFavorite(input, undefined, input.row)))
   handle('favorites:addFromTab', (e, tabId, folderId, index, row) => sidebar.addFromTab(windowOf(e), tabId, folderId, index, row))
   handle('favorites:update', (_e, id, input) => sidebar.change(() => favorites.updateFavorite(id, input)))
-  handle('favorites:fetchIcon', (_e, url) => fetchSiteIcon(url))
+  handle('favorites:fetchIcon', (e, url) => {
+    windowOf(e) // Zak's own interface only: this fetches from the main process.
+    return fetchSiteIcon(url)
+  })
   handle('favorites:remove', (_e, id) => sidebar.removeFavorite(id))
   handle('favorites:move', (_e, id, folderId, index, row) => sidebar.change(() => favorites.moveFavorite(id, folderId, index, row)))
   handle('favorites:open', (e, id, disposition) => sidebar.open(windowOf(e), id, disposition))

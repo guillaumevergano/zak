@@ -14,6 +14,9 @@ const exe = {
   linux: 'dist/linux-unpacked/zak'
 }[process.platform]
 
+/** Electron-based terminals set ELECTRON_RUN_AS_NODE, which would start the app as plain Node. */
+const withoutRunAsNode = ({ ELECTRON_RUN_AS_NODE: _ignored, ...env }) => env
+
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`)
   if (!ok) process.exitCode = 1
@@ -22,7 +25,7 @@ const check = (ok, what) => {
 ;(async () => {
   const app = await _electron.launch({
     executablePath: join(__dirname, '../..', exe),
-    env: { ...process.env, ZAK_USER_DATA: mkdtempSync(join(tmpdir(), 'zak-packaged-')), ZAK_LANG: 'fr', ZAK_E2E: '1' }
+    env: { ...withoutRunAsNode(process.env), ZAK_USER_DATA: mkdtempSync(join(tmpdir(), 'zak-packaged-')), ZAK_LANG: 'fr', ZAK_E2E: '1' }
   })
   const isChrome = (p) => /\/index\.html(\?|$)/.test(p.url()) && !p.url().includes('#overlay')
   // A fresh profile first fetches the Widevine CDM (up to 20 s, more on a slow CI runner).

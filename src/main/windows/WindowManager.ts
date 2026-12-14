@@ -12,6 +12,7 @@ import type { SessionManager } from '../sessions/SessionManager'
 import { buildPageMenu, buildGroupMenu, buildTabMenu } from '../menu/ContextMenu'
 import { present, quiet } from './quietMode'
 import { Overlay } from './Overlay'
+import { guardChromeContents } from './chromeGuards'
 import type { TranslateTool } from '../tools/TranslateTool'
 import type { ScreenshotTool } from '../tools/ScreenshotTool'
 import type { RecordTool } from '../tools/RecordTool'
@@ -108,6 +109,7 @@ export class WindowManager extends EventEmitter<WindowManagerEvents> {
       }
     })
 
+    guardChromeContents(window.webContents)
     const tabs = new TabManager(window, browsingSession)
     if (isPrivate) tabs.newTabUrl = PRIVATE_NEW_TAB_URL
     tabs.focusChrome = () => {

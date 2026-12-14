@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron'
 import type { EventChannel, EventChannels } from '@shared/ipc'
 import type { OverlayRequest } from '@shared/types'
+import { guardChromeContents } from './chromeGuards'
 
 /**
  * Transparent view stacked above the tabs for popovers and panels. The chrome UI is the window's
@@ -121,6 +122,7 @@ export class Overlay {
     })
     view.setBackgroundColor('#00000000')
     view.setVisible(false)
+    guardChromeContents(view.webContents)
     const devUrl = process.env['ELECTRON_RENDERER_URL']
     this.ready = (
       devUrl
