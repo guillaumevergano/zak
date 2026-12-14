@@ -296,12 +296,13 @@ describe('page extraction', () => {
     }
   })
 
-  it('builds a script that skips hidden content', () => {
+  it('builds a script that skips hidden content and reads multi-article, button, and same-origin iframe content', () => {
     const script = extractScript(5_000)
     expect(() => new Function(script)).not.toThrow()
-    for (const rule of ["'SCRIPT'", "'STYLE'", "'NOSCRIPT'", "'TEMPLATE'", "'SVG'", "'IFRAME'", "aria-hidden", "display === 'none'", "visibility === 'hidden'", "opacity === '0'", "fontSize === '0px'"]) {
+    for (const rule of ["'SCRIPT'", "'STYLE'", "'NOSCRIPT'", "'TEMPLATE'", "'SVG'", "'IFRAME'", "'INPUT'", "aria-hidden", "display === 'none'", "visibility === 'hidden'", "opacity === '0'", "fontSize === '0px'", "articles.length === 1"]) {
       expect(script).toContain(rule)
     }
+    expect(script).not.toContain("'BUTTON'")
     expect(script).toContain('const MAX = 5000')
   })
 })

@@ -106,7 +106,14 @@ test('AI sidebar streams answers through the ChatGPT subscription with explicit 
       const alpha = request.url === '/alpha'
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       response.end(alpha
-        ? '<title>Alpha Pricing</title><h1>Alpha Pricing — $29/mo</h1><div style="display:none">' + HIDDEN_TEXT + '</div>'
+        ? `<title>Alpha Pricing</title>
+           <article><p>${'First inbox notification card with plenty of text so it exceeds two hundred characters easily. '.repeat(3)}</p></article>
+           <article><button type="button">Alpha Pricing — $29/mo</button></article>
+           <iframe style="width:200px;height:60px" srcdoc="<p>Iframe body detail</p><p style='display:none'>HIDDEN_IFRAME_INJECT</p>"></iframe>
+           <iframe style="width:0;height:0;border:0" srcdoc="<p>ZERO_SIZE_IFRAME_INJECT</p>"></iframe>
+           <div style="display:none"><div role="dialog">HIDDEN_DIALOG_INJECT</div></div>
+           <textarea>TOP_SECRET_TEXTAREA</textarea>
+           <div style="display:none">${HIDDEN_TEXT}</div>`
         : '<title>Beta Pricing</title><h1>Beta Pricing — $49/mo</h1>')
       return
     }
@@ -124,7 +131,7 @@ test('AI sidebar streams answers through the ChatGPT subscription with explicit 
     await test.step('opening the native sidebar narrows the active WebContentsView', async () => {
       await visit(chrome, origin + '/alpha')
       const alpha = await pageAt(launched, origin + '/alpha')
-      await expect(alpha.getByRole('heading', { name: 'Alpha Pricing — $29/mo' })).toBeVisible()
+      await expect(alpha.getByRole('button', { name: 'Alpha Pricing — $29/mo' })).toBeVisible()
       const before = await alpha.evaluate(() => innerWidth)
       await expect(sidebarToggle).toHaveAttribute('aria-pressed', 'false')
       await sidebarToggle.click()
@@ -221,6 +228,11 @@ test('AI sidebar streams answers through the ChatGPT subscription with explicit 
         expect.stringContaining('Alpha Pricing — $29/mo'),
         expect.stringContaining('Beta Pricing — $49/mo')
       ]))
+      expect(prompt).toContain('Iframe body detail')
+      expect(prompt).not.toContain('TOP_SECRET_TEXTAREA')
+      expect(prompt).not.toContain('HIDDEN_IFRAME_INJECT')
+      expect(prompt).not.toContain('ZERO_SIZE_IFRAME_INJECT')
+      expect(prompt).not.toContain('HIDDEN_DIALOG_INJECT')
       expect(prompt).not.toContain(HIDDEN_TEXT)
       const audit = messages.getByRole('list', { name: 'Pages jointes' })
       await expect(audit.getByRole('listitem')).toHaveCount(2)
