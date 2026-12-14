@@ -78,6 +78,10 @@ import { showSplash } from './windows/Splash'
 import { Updater } from './updates/Updater'
 import { installShortcuts } from './shortcuts/Shortcuts'
 import { openDatabase } from './store/db'
+import { AiController } from './ai/AiController'
+import { AiKeyStore } from './ai/AiKeyStore'
+import { SqliteAiConversationStore } from './ai/AiConversationStore'
+import { ProviderRegistry } from './ai/providers/registry'
 import { FavoritesStore } from './store/favorites'
 import { HistoryStore } from './store/history'
 import { DownloadsStore } from './store/downloads'
@@ -189,9 +193,10 @@ interface Services {
   recordings: Recordings
   media: MediaController
   miniPlayer: MiniPlayer
+  ai: AiController
 }
 
-function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media, miniPlayer }: Services): void {
+function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media, miniPlayer, ai }: Services): void {
   const windowOf = (event: IpcMainInvokeEvent | Electron.IpcMainEvent) => {
     const handle = windows.fromWebContents(event.sender)
     if (!handle) throw new Error('IPC from unknown window')
@@ -329,6 +334,22 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('miniplayer:action', (e, action) => miniPlayer.act(e.sender, action))
   handle('miniplayer:seek', (e, time) => miniPlayer.seek(e.sender, time))
   handle('miniplayer:position', (e) => miniPlayer.position(e.sender))
+
+  // AI assistant sidebar: browser windows only (windowOf throws for any other sender).
+  handle('ai:getState', (e) => ai.state(windowOf(e)))
+  handle('ai:setSettings', (e, patch) => ai.setSettings(windowOf(e), patch))
+  handle('ai:setApiKey', (e, providerId, key) => ai.setApiKey(windowOf(e), providerId, key))
+  handle('ai:clearApiKey', (e, providerId) => ai.clearApiKey(windowOf(e), providerId))
+  handle('ai:listModels', (e, providerId) => {
+    windowOf(e)
+    return ai.listModels(providerId)
+  })
+  handle('ai:newConversation', (e) => ai.newConversation(windowOf(e)))
+  handle('ai:selectConversation', (e, id) => ai.selectConversation(windowOf(e), id))
+  handle('ai:deleteConversation', (e, id) => ai.deleteConversation(windowOf(e), id))
+  handle('ai:clearHistory', (e) => ai.clearHistory(windowOf(e)))
+  handle('ai:sendMessage', (e, input) => ai.sendMessage(windowOf(e), input))
+  handle('ai:cancel', (e) => ai.cancel(windowOf(e)))
 }
 
 // The screen recorder's « Son de l'ordinateur » on macOS: system audio through ScreenCaptureKit.
@@ -372,6 +393,16 @@ app.whenReady().then(async () => {
   const recordTool = new RecordTool(settings, windows, screenshotTool, () => settings.getGeneral().downloadDir)
   windows.recordTool = recordTool
   const db = openDatabase(app.getPath('userData'))
+  // AI assistant sidebar: keys encrypted by the keychain, normal windows' conversations in SQLite.
+  const ai = new AiController({
+    windows,
+    settings,
+    keys: new AiKeyStore(db, keychainCipher, keychainIsSafe),
+    persistent: new SqliteAiConversationStore(db),
+    registry: new ProviderRegistry(),
+    keychainAvailable: keychainIsSafe
+  })
+  windows.on('window-closing', (handle) => ai.windowClosing(handle))
   const colorsStore = new ColorsStore(db)
   const colorTool = new ColorTool(settings, windows, colorsStore)
   windows.colorTool = colorTool
@@ -478,6 +509,7 @@ app.whenReady().then(async () => {
       refreshMenu()
     }
     sidebar.broadcast()
+    ai.settingsChanged()
     const css = appearanceCss(settings.getAppearance())
     if (css !== shownAppearance) {
       shownAppearance = css
@@ -506,7 +538,7 @@ app.whenReady().then(async () => {
   downloads.attach(browsingSession, true)
   const passwordStore = new PasswordStore(db, keychainCipher)
   const passwords = new PasswordManager(passwordStore, windows, () => settings.getGeneral().savePasswords && keychainIsSafe())
-  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer })
+  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer, ai })
   // zak://updates: the tab already open is brought back (and read again).
   const updater = new Updater(() => {
     const handle = windows.focusedNormal()
@@ -790,7 +822,11 @@ app.whenReady().then(async () => {
       return sites.permissions()
     },
     'settings/clearData': async ({ period, history: clearHistory, siteData, cache, downloads: clearDownloads }) => {
-      if (clearHistory) history.clear(period)
+      if (clearHistory) {
+        history.clear(period)
+        // The assistant's conversations name the tabs read (titles, addresses) and what they said.
+        ai.clearPersistentHistory(period)
+      }
       if (clearDownloads) downloads.clearHistory(period)
       // Electron can't clear site data or cache by time range: these are always cleared entirely.
       if (siteData) await browsingSession.clearStorageData()

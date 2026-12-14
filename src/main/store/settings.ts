@@ -6,6 +6,7 @@ import { SEARCH_ENGINES } from '@shared/url'
 import { LANG_SETTINGS } from '@shared/languages'
 import { EMPTY_APPEARANCE, normalizeAppearance, patchAppearance, type Appearance, type AppearancePatch } from '@shared/appearance'
 import { DEFAULT_TOOLS, normalizeTools, type ToolsSettings } from '@shared/tools'
+import { DEFAULT_AI_SETTINGS, normalizeAiSettings, type AiSettings } from '@shared/ai'
 import { DEFAULT_PIP_SETTINGS, normalizePipSettings } from '../pip/domains'
 
 /** Preferences (CLAUDE.md §2: electron-store), edited on zak://settings. */
@@ -33,6 +34,8 @@ interface Settings {
   appearance: Appearance
   /** Zak's own tools (CLAUDE.md §6.8): on/off and their options. */
   tools: ToolsSettings
+  /** AI assistant sidebar (ai/AiController.ts). Never its API keys: those are encrypted in SQLite. */
+  ai: AiSettings
 }
 
 const SCHEMA_URL = 'https://raw.githubusercontent.com/guillaumevergano/zak/main/docs/customize/settings.schema.json'
@@ -58,7 +61,7 @@ export class SettingsStore {
   private store = new Store<Settings>({
     // The file can be edited by hand or by an AI agent (docs/customize/): changes apply at once.
     watch: true,
-    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, lastSeenVersion: null, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS }
+    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, lastSeenVersion: null, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS, ai: DEFAULT_AI_SETTINGS }
   })
 
   /** Where the settings live (config.json in the profile folder), for « Ouvrir le fichier de réglages ». */
@@ -160,6 +163,18 @@ export class SettingsStore {
   setTools(tools: ToolsSettings): ToolsSettings {
     const clean = normalizeTools(tools)
     this.store.set('tools', clean)
+    return clean
+  }
+
+  getAi(): AiSettings {
+    return normalizeAiSettings(this.store.get('ai'))
+  }
+
+  /** Any part of the assistant's settings; the rest stays as it is. */
+  setAi(patch: Partial<AiSettings>): AiSettings {
+    const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+    const clean = normalizeAiSettings({ ...this.getAi(), ...given })
+    this.store.set('ai', clean)
     return clean
   }
 

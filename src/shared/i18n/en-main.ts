@@ -214,5 +214,32 @@ export const EN_MAIN: Record<string, string> = {
   // updates/Updater.ts, menu: what an update brings
   'Nouveautés de Zak': 'What’s new in Zak',
   'Voir les nouveautés': 'See what’s new',
-  'La version {version} se télécharge': 'Version {version} is downloading'
+  'La version {version} se télécharge': 'Version {version} is downloading',
+  // ai/: the AI assistant sidebar
+  'Assistant IA': 'AI assistant',
+  'Personnalisé (compatible OpenAI)': 'Custom (OpenAI-compatible)',
+  'Fournisseur inconnu.': 'Unknown provider.',
+  'Écris une question.': 'Type a question.',
+  'Réponse arrêtée.': 'Answer stopped.',
+  'L’assistant n’a pas pu répondre.': 'The assistant couldn’t answer.',
+  'Le trousseau du système n’est pas disponible : Zak n’enregistre pas de clé API.': 'The system keychain isn’t available: Zak doesn’t save API keys.',
+  'La clé API est vide.': 'The API key is empty.',
+  'Cette clé API n’a pas un format valide.': 'This API key isn’t in a valid format.',
+  '{provider} refuse la clé API. Vérifie-la dans les réglages de l’assistant.': '{provider} rejects the API key. Check it in the assistant’s settings.',
+  '{provider} limite les requêtes pour le moment. Réessaie dans un moment.': '{provider} is limiting requests right now. Try again in a moment.',
+  'Modèle ou adresse introuvable chez {provider}.': 'Model or address not found at {provider}.',
+  '{provider} ne répond pas correctement (erreur {status}). Réessaie dans un moment.': '{provider} isn’t responding properly (error {status}). Try again in a moment.',
+  '{provider} a refusé la requête : {detail}': '{provider} rejected the request: {detail}',
+  '{provider} a refusé la requête (erreur {status}).': '{provider} rejected the request (error {status}).',
+  '{provider} a interrompu la réponse : {detail}': '{provider} cut the answer short: {detail}',
+  '{provider} a interrompu la réponse.': '{provider} cut the answer short.',
+  'Impossible de joindre Ollama. Vérifie qu’il est lancé sur cet ordinateur.': 'Can’t reach Ollama. Check that it’s running on this computer.',
+  'Impossible de joindre {provider}. Vérifie ta connexion et l’adresse du fournisseur.': 'Can’t reach {provider}. Check your connection and the provider’s address.',
+  '{provider} a renvoyé une réponse inattendue.': '{provider} sent back an unexpected response.',
+  'Indique l’adresse de {provider} dans les réglages de l’assistant.': 'Enter the address of {provider} in the assistant’s settings.',
+  'Ajoute une clé API pour {provider} dans les réglages de l’assistant.': 'Add an API key for {provider} in the assistant’s settings.',
+  'Choisis un modèle pour {provider}.': 'Choose a model for {provider}.',
+  'Adresse du fournisseur invalide.': 'Invalid provider address.',
+  'L’adresse du fournisseur doit commencer par https:// (http:// seulement sur cet ordinateur).': 'The provider’s address must start with https:// (http:// only on this computer).',
+  'L’adresse du fournisseur ne doit contenir ni identifiant, ni paramètres.': 'The provider’s address must contain neither credentials nor parameters.'
 }

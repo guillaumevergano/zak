@@ -12,6 +12,7 @@ import {
 } from '@dnd-kit/core'
 import type { FavoriteInfo, WidevineStatus } from '@shared/types'
 import { useBrowserStore } from './store/useBrowserStore'
+import { useAiStore } from './store/useAiStore'
 import { collisionDetection, NEW_ROW, parseDndId, ROOT_ZONE, type DndKind } from './lib/dnd'
 import { rectOf } from './lib/favorites'
 import { Sidebar, TileIcon } from './components/Sidebar'
@@ -19,6 +20,7 @@ import { TabGhost, TabStrip, TitleBar } from './components/TabStrip'
 import { Toolbar } from './components/Toolbar'
 import { SplitFrame } from './components/SplitFrame'
 import { ScrollTrack } from './components/ScrollTrack'
+import { AiSidebar } from './components/ai/AiSidebar'
 import { SPLIT_INSET } from '@shared/split'
 
 const api = window.zak
@@ -36,6 +38,9 @@ export function App(): JSX.Element {
   const inSplit = useBrowserStore((s) => s.splits.some((x) => s.activeId !== null && x.tabs.includes(s.activeId)))
   const side = useBrowserStore((s) => s.sidebar?.layout.side ?? 'right')
   const tabsInSidebar = useBrowserStore((s) => s.sidebar?.layout.tabs === 'sidebar')
+  const aiOpen = useAiStore((s) => s.state?.settings.open === true)
+
+  useEffect(() => useAiStore.getState().init(), [])
 
   useEffect(() => {
     const { setTabsState, focusOmnibox, setSidebar, toggleSidebar, setDownloads } = useBrowserStore.getState()
@@ -106,12 +111,13 @@ export function App(): JSX.Element {
           <main
             aria-label={t('Page')}
             data-split={inSplit || undefined}
-            className={`page-slot no-drag relative mb-[7px] min-w-0 flex-1 overflow-hidden rounded-b-[14px] ${side === 'right' ? 'ml-[7px]' : ''}`}
+            className={`page-slot no-drag relative mb-[7px] flex-1 overflow-hidden rounded-b-[14px] ${aiOpen ? 'min-w-[48px]' : 'min-w-0'} ${side === 'right' ? 'ml-[7px]' : ''}`}
           >
             <div ref={contentRef} className="h-full w-full" />
             <SplitFrame />
           </main>
           <ScrollGutter corner={side === 'right'} />
+          {aiOpen && <AiSidebar />}
           {side === 'right' && <Sidebar />}
         </div>
       </div>

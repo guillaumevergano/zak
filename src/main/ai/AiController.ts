@@ -1,0 +1,466 @@
+import { t } from '@shared/i18n'
+import {
+  AI_EDITABLE_BASE_URL_PROVIDERS,
+  AI_MAX_CONTEXT_TABS,
+  AI_MAX_USER_TEXT,
+  AI_PROVIDER_IDS,
+  AI_PROVIDERS,
+  aiBaseUrlOrigin,
+  aiProviderBaseUrl,
+  buildPromptMessages,
+  conversationTitle,
+  isAiProviderId,
+  type AiMessage,
+  type AiProviderConfig,
+  type AiProviderId,
+  type AiPromptTab,
+  type AiSendMessageInput,
+  type AiSettings,
+  type AiSidebarState,
+  type AiStreamEvent,
+  type AiTabContextRef
+} from '@shared/ai'
+import type { EventChannels } from '@shared/ipc'
+import type { ClearPeriod, TabId } from '@shared/types'
+import { periodStart } from '../store/history'
+import type { BrowserWindowHandle } from '../windows/WindowManager'
+import type { AiKeyStore } from './AiKeyStore'
+import { MemoryAiConversationStore, type AiChatRepository } from './AiConversationStore'
+import { extractTabContent, hostOf } from './pageContext'
+import { AiProviderError, type ProviderRegistry } from './providers/registry'
+
+/** What the controller needs of the window manager (an interface: unit tests give a fake). */
+export interface AiWindows {
+  all(): BrowserWindowHandle[]
+  send<C extends 'ai:state' | 'ai:stream'>(handle: BrowserWindowHandle, channel: C, payload: EventChannels[C]): void
+}
+
+export interface AiControllerDeps {
+  windows: AiWindows
+  settings: { getAi(): AiSettings; setAi(patch: Partial<AiSettings>): AiSettings }
+  keys: AiKeyStore
+  /** Normal windows' conversations (SQLite). */
+  persistent: AiChatRepository
+  registry: ProviderRegistry
+  keychainAvailable: () => boolean
+  extract?: typeof extractTabContent
+}
+
+interface ActiveStream {
+  controller: AbortController
+  conversationId: string
+  messageId: string
+}
+
+/** Pieces of an answer are sent to the sidebar at most this often (fewer IPC messages). */
+const FLUSH_MS = 40
+const LIST_MODELS_TIMEOUT_MS = 15_000
+
+/**
+ * The AI assistant sidebar (main side): settings, keys, conversations of each window (private
+ * ones in memory only), reading the attached tabs, and streaming the answer to the window that
+ * asked. One answer at a time per window; closing the window stops it.
+ */
+export class AiController {
+  private readonly privateStores = new Map<number, MemoryAiConversationStore>()
+  /** The conversation each window shows (null: a new one). */
+  private readonly selected = new Map<number, string | null>()
+  private readonly active = new Map<number, ActiveStream>()
+  private readonly extract: typeof extractTabContent
+  /** The settings as last sent to the windows. */
+  private shownSettings = ''
+  /**
+   * « Share the tab shown » of each private window: off until turned on there, and never written to
+   * the shared setting (a private window does not share a page unless asked to, in that window).
+   */
+  private readonly privateSharing = new Map<number, boolean>()
+
+  constructor(private readonly deps: AiControllerDeps) {
+    this.extract = deps.extract ?? extractTabContent
+    // Answers cut by a quit or a crash: not « streaming » forever.
+    deps.persistent.markInterrupted()
+  }
+
+  private repo(handle: BrowserWindowHandle): AiChatRepository {
+    if (!handle.private) return this.deps.persistent
+    let store = this.privateStores.get(handle.window.id)
+    if (!store) {
+      store = new MemoryAiConversationStore()
+      this.privateStores.set(handle.window.id, store)
+    }
+    return store
+  }
+
+  private providerName(id: AiProviderId, settings: AiSettings): string {
+    return id === 'custom' ? settings.customName || t('Personnalisé (compatible OpenAI)') : AI_PROVIDERS[id].name
+  }
+
+  /** The origin the provider's key is sent to, with these settings. */
+  private origin(settings: AiSettings, id: AiProviderId): string {
+    return aiBaseUrlOrigin(aiProviderBaseUrl(settings, id))
+  }
+
+  private providers(settings: AiSettings): AiProviderConfig[] {
+    const status = this.deps.keys.listStatus((id) => this.origin(settings, id))
+    return AI_PROVIDER_IDS.map((id) => {
+      const meta = AI_PROVIDERS[id]
+      const key = status.get(id)
+      return {
+        id,
+        name: this.providerName(id, settings),
+        kind: meta.kind,
+        baseUrl: aiProviderBaseUrl(settings, id),
+        defaultBaseUrl: meta.defaultBaseUrl,
+        requiresApiKey: meta.requiresApiKey,
+        hasKey: key?.hasKey ?? false,
+        keyHint: key?.hint ?? null,
+        defaultModels: [...meta.defaultModels],
+        models: [...new Set([...meta.defaultModels, ...(settings.customModels[id] ?? [])])]
+      }
+    })
+  }
+
+  /** The settings as this window sees them (a private window has its own « share the tab shown »). */
+  private windowSettings(handle: BrowserWindowHandle): AiSettings {
+    const settings = this.deps.settings.getAi()
+    return handle.private ? { ...settings, includeCurrentTab: this.privateSharing.get(handle.window.id) ?? false } : settings
+  }
+
+  state(handle: BrowserWindowHandle): AiSidebarState {
+    const settings = this.windowSettings(handle)
+    const repo = this.repo(handle)
+    const id = this.selected.get(handle.window.id) ?? null
+    const conversation = id ? repo.getConversation(id) : null
+    if (id && !conversation) this.selected.set(handle.window.id, null)
+    const active = this.active.get(handle.window.id)
+    return {
+      settings,
+      providers: this.providers(settings),
+      conversations: repo.listConversations(),
+      conversation,
+      streaming: active ? { conversationId: active.conversationId, messageId: active.messageId } : null,
+      private: handle.private,
+      keychainAvailable: this.deps.keychainAvailable()
+    }
+  }
+
+  /** Every window gets its state again (settings and keys are shared; normal windows share their conversations). */
+  broadcast(): void {
+    this.shownSettings = JSON.stringify(this.deps.settings.getAi())
+    for (const handle of this.deps.windows.all()) this.deps.windows.send(handle, 'ai:state', this.state(handle))
+  }
+
+  /** config.json changed (maybe outside Zak: by hand, by an agent): the sidebars follow. */
+  settingsChanged(): void {
+    if (JSON.stringify(this.deps.settings.getAi()) !== this.shownSettings) this.broadcast()
+  }
+
+  /** The windows that show the same conversations as `handle`: all normal ones, or this private one. */
+  private broadcastLike(handle: BrowserWindowHandle): void {
+    if (handle.private) this.deps.windows.send(handle, 'ai:state', this.state(handle))
+    else for (const other of this.deps.windows.all()) if (!other.private) this.deps.windows.send(other, 'ai:state', this.state(other))
+  }
+
+  setSettings(handle: BrowserWindowHandle, patch: Partial<AiSettings>): AiSidebarState {
+    const rest: Partial<AiSettings> = { ...patch }
+    if (handle.private && typeof patch?.includeCurrentTab === 'boolean') {
+      // Only this private window: the shared setting stays as it is.
+      this.privateSharing.set(handle.window.id, patch.includeCurrentTab)
+      delete rest.includeCurrentTab
+      this.deps.windows.send(handle, 'ai:state', this.state(handle))
+    }
+    if (Object.keys(rest).length === 0) return this.state(handle)
+    const before = this.deps.settings.getAi()
+    const after = this.deps.settings.setAi(rest)
+    let keysChanged = false
+    for (const id of AI_EDITABLE_BASE_URL_PROVIDERS) {
+      const was = this.origin(before, id)
+      const now = this.origin(after, id)
+      if (was === now) continue
+      // The key was given for another server: it is not sent to this one. A custom server that had
+      // no address yet takes the key saved meanwhile.
+      if (was === '' && now !== '') this.deps.keys.rebind(id, now)
+      else this.deps.keys.clearKey(id)
+      keysChanged = true
+    }
+    // config.json's change listener has usually broadcast already: only once more if needed.
+    if (keysChanged) this.broadcast()
+    else this.settingsChanged()
+    return this.state(handle)
+  }
+
+  setApiKey(handle: BrowserWindowHandle, providerId: AiProviderId, key: string): AiSidebarState {
+    if (!isAiProviderId(providerId)) throw new Error(t('Fournisseur inconnu.'))
+    this.deps.keys.setKey(providerId, key, this.origin(this.deps.settings.getAi(), providerId))
+    this.broadcast()
+    return this.state(handle)
+  }
+
+  clearApiKey(handle: BrowserWindowHandle, providerId: AiProviderId): AiSidebarState {
+    if (!isAiProviderId(providerId)) throw new Error(t('Fournisseur inconnu.'))
+    this.deps.keys.clearKey(providerId)
+    this.broadcast()
+    return this.state(handle)
+  }
+
+  /** Asks the provider which models it has (Ollama: the installed ones); they join its list. */
+  async listModels(providerId: AiProviderId): Promise<string[]> {
+    if (!isAiProviderId(providerId)) throw new Error(t('Fournisseur inconnu.'))
+    const settings = this.deps.settings.getAi()
+    const signal = AbortSignal.timeout(LIST_MODELS_TIMEOUT_MS)
+    const models = await this.deps.registry.listModels(
+      {
+        providerId,
+        providerName: this.providerName(providerId, settings),
+        baseUrl: aiProviderBaseUrl(settings, providerId),
+        apiKey: this.deps.keys.getKey(providerId, this.origin(settings, providerId))
+      },
+      signal
+    )
+    if (models.length > 0) {
+      this.deps.settings.setAi({ customModels: { ...settings.customModels, [providerId]: models } })
+      this.broadcast()
+    }
+    return models
+  }
+
+  newConversation(handle: BrowserWindowHandle): AiSidebarState {
+    this.selected.set(handle.window.id, null)
+    return this.state(handle)
+  }
+
+  selectConversation(handle: BrowserWindowHandle, id: string): AiSidebarState {
+    this.selected.set(handle.window.id, this.repo(handle).getConversation(id) ? id : null)
+    return this.state(handle)
+  }
+
+  deleteConversation(handle: BrowserWindowHandle, id: string): AiSidebarState {
+    const repo = this.repo(handle)
+    for (const [windowId, stream] of this.active) {
+      if (stream.conversationId === id && this.sameRepo(windowId, repo)) stream.controller.abort()
+    }
+    repo.deleteConversation(id)
+    for (const [windowId, shown] of this.selected) if (shown === id) this.selected.set(windowId, null)
+    this.broadcastLike(handle)
+    return this.state(handle)
+  }
+
+  clearHistory(handle: BrowserWindowHandle): AiSidebarState {
+    const repo = this.repo(handle)
+    for (const [windowId, stream] of this.active) if (this.sameRepo(windowId, repo)) stream.controller.abort()
+    repo.clearAll()
+    for (const other of this.deps.windows.all()) if (this.repo(other) === repo) this.selected.set(other.window.id, null)
+    this.broadcastLike(handle)
+    return this.state(handle)
+  }
+
+  /**
+   * « Effacer les données » cleared the browsing history: the normal windows' conversations of
+   * that period go too (they hold tab titles, addresses and what was said of the pages).
+   */
+  clearPersistentHistory(period: ClearPeriod, now = Date.now()): void {
+    const repo = this.deps.persistent
+    const since = periodStart(period, now)
+    for (const [windowId, stream] of this.active) if (this.sameRepo(windowId, repo)) stream.controller.abort()
+    repo.clearSince(since)
+    for (const other of this.deps.windows.all()) {
+      const shown = this.selected.get(other.window.id)
+      if (!other.private && shown && !repo.getConversation(shown)) this.selected.set(other.window.id, null)
+    }
+    for (const other of this.deps.windows.all()) if (!other.private) this.deps.windows.send(other, 'ai:state', this.state(other))
+  }
+
+  private sameRepo(windowId: number, repo: AiChatRepository): boolean {
+    const handle = this.deps.windows.all().find((h) => h.window.id === windowId)
+    return handle !== undefined && this.repo(handle) === repo
+  }
+
+  cancel(handle: BrowserWindowHandle): void {
+    this.active.get(handle.window.id)?.controller.abort()
+  }
+
+  /** The window closes: its answer stops; a private window's conversations are gone. */
+  windowClosing(handle: BrowserWindowHandle): void {
+    const id = handle.window.id
+    this.active.get(id)?.controller.abort()
+    this.active.delete(id)
+    this.selected.delete(id)
+    this.privateSharing.delete(id)
+    if (handle.private) {
+      this.privateStores.get(id)?.clearAll()
+      this.privateStores.delete(id)
+    }
+  }
+
+  /** The tabs of this window to attach: the ones asked, the one shown if wanted, at most 8. */
+  private contextTabs(handle: BrowserWindowHandle, input: AiSendMessageInput, settings: AiSettings): TabId[] {
+    const ids: TabId[] = []
+    const add = (id: TabId | null): void => {
+      // Only this window's tabs: a renderer cannot read another window's (a private one's) pages.
+      if (id !== null && Number.isInteger(id) && !ids.includes(id) && handle.tabs.get(id)) ids.push(id)
+    }
+    // A private window shares the tab shown only once asked to, in that window.
+    const shareShown = handle.private ? (this.privateSharing.get(handle.window.id) ?? false) : settings.includeCurrentTab
+    if (input.includeActiveTab ?? shareShown) add(handle.tabs.getActiveId())
+    for (const id of Array.isArray(input.tabIds) ? input.tabIds : []) add(id)
+    return ids.slice(0, AI_MAX_CONTEXT_TABS)
+  }
+
+  /**
+   * Starts an answer: the question and an empty answer are saved at once (`start`), then the tabs
+   * are read (`context`), then the answer streams (`delta`) until `end`. Resolves once started.
+   */
+  sendMessage(handle: BrowserWindowHandle, input: AiSendMessageInput): { conversationId: string; userMessageId: string; assistantMessageId: string } {
+    const text = typeof input?.text === 'string' ? input.text.trim().slice(0, AI_MAX_USER_TEXT) : ''
+    if (text === '') throw new Error(t('Écris une question.'))
+    const settings = this.deps.settings.getAi()
+    const providerId = isAiProviderId(input.providerId) ? input.providerId : settings.activeProviderId
+    const model = (typeof input.model === 'string' && input.model.trim()) || settings.activeModels[providerId] || AI_PROVIDERS[providerId].defaultModels[0] || ''
+    const windowId = handle.window.id
+    this.active.get(windowId)?.controller.abort()
+
+    const repo = this.repo(handle)
+    const existing = input.conversationId ? repo.getConversation(input.conversationId) : null
+    const conversation = existing ?? repo.createConversation(providerId, model, conversationTitle(text))
+    if (existing && (existing.providerId !== providerId || existing.model !== model)) repo.updateConversationMeta(existing.id, { providerId, model })
+    const history = (existing?.messages ?? [])
+      .filter((m) => (m.status === 'done' || m.status === 'cancelled') && m.content.trim() !== '')
+      .map((m) => ({ role: m.role, content: m.content }))
+    this.selected.set(windowId, conversation.id)
+
+    const tabIds = this.contextTabs(handle, input, settings)
+    const pending: AiTabContextRef[] = tabIds.map((tabId) => {
+      const info = handle.tabs.snapshot(tabId)
+      return { tabId, title: info?.title ?? '', url: info?.url ?? '', host: hostOf(info?.url ?? ''), favicon: info?.favicon ?? null, charCount: 0, truncated: false }
+    })
+    const now = Date.now()
+    const userMessage: AiMessage = {
+      id: crypto.randomUUID(),
+      conversationId: conversation.id,
+      role: 'user',
+      content: text,
+      reasoning: null,
+      contextTabs: pending,
+      providerId,
+      model,
+      status: 'done',
+      error: null,
+      createdAt: now
+    }
+    const assistantMessage: AiMessage = {
+      ...userMessage,
+      id: crypto.randomUUID(),
+      role: 'assistant',
+      content: '',
+      contextTabs: [],
+      status: 'streaming',
+      createdAt: now + 1
+    }
+    repo.addMessage(userMessage)
+    repo.addMessage(assistantMessage)
+
+    const controller = new AbortController()
+    this.active.set(windowId, { controller, conversationId: conversation.id, messageId: assistantMessage.id })
+    this.emit(handle, { type: 'start', conversationId: conversation.id, userMessage, assistantMessage })
+    this.broadcastLike(handle)
+    void this.run(handle, repo, { conversationId: conversation.id, userMessage, assistantMessage, history, tabIds, providerId, model, settings }, controller)
+    return { conversationId: conversation.id, userMessageId: userMessage.id, assistantMessageId: assistantMessage.id }
+  }
+
+  private emit(handle: BrowserWindowHandle, event: AiStreamEvent): void {
+    if (!handle.window.isDestroyed()) this.deps.windows.send(handle, 'ai:stream', event)
+  }
+
+  private async run(
+    handle: BrowserWindowHandle,
+    repo: AiChatRepository,
+    job: {
+      conversationId: string
+      userMessage: AiMessage
+      assistantMessage: AiMessage
+      history: { role: 'user' | 'assistant'; content: string }[]
+      tabIds: TabId[]
+      providerId: AiProviderId
+      model: string
+      settings: AiSettings
+    },
+    controller: AbortController
+  ): Promise<void> {
+    const { conversationId, assistantMessage, providerId } = job
+    const { signal } = controller
+    let content = ''
+    let reasoning = ''
+    let pendingText = ''
+    let pendingReasoning = ''
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const flush = (): void => {
+      if (timer) clearTimeout(timer)
+      timer = null
+      if (pendingText === '' && pendingReasoning === '') return
+      this.emit(handle, { type: 'delta', conversationId, messageId: assistantMessage.id, text: pendingText, ...(pendingReasoning ? { reasoning: pendingReasoning } : {}) })
+      pendingText = ''
+      pendingReasoning = ''
+    }
+    let status: AiMessage['status'] = 'done'
+    let error: string | null = null
+    try {
+      const tabs = await this.readTabs(handle, job.tabIds, signal)
+      const prompt = buildPromptMessages({ history: job.history, userText: job.userMessage.content, tabs })
+      repo.updateMessage(job.userMessage.id, { contextTabs: prompt.tabs })
+      this.emit(handle, { type: 'context', conversationId, messageId: job.userMessage.id, tabs: prompt.tabs })
+      if (signal.aborted) throw new AiProviderError('cancelled', t('Réponse arrêtée.'))
+      await this.deps.registry.streamChat(
+        {
+          providerId,
+          providerName: this.providerName(providerId, job.settings),
+          baseUrl: aiProviderBaseUrl(job.settings, providerId),
+          apiKey: this.deps.keys.getKey(providerId, this.origin(job.settings, providerId)),
+          model: job.model,
+          messages: prompt.messages
+        },
+        {
+          onDelta: (text, thought) => {
+            if (signal.aborted) return
+            content += text
+            pendingText += text
+            if (thought) {
+              reasoning += thought
+              pendingReasoning += thought
+            }
+            if (!timer) timer = setTimeout(flush, FLUSH_MS)
+          }
+        },
+        signal
+      )
+    } catch (err) {
+      if (signal.aborted || (err instanceof AiProviderError && err.kind === 'cancelled')) status = 'cancelled'
+      else {
+        status = 'error'
+        error = err instanceof AiProviderError ? err.message : t('L’assistant n’a pas pu répondre.')
+      }
+    }
+    flush()
+    const final: AiMessage = { ...assistantMessage, content, reasoning: reasoning || null, status, error }
+    // The conversation may have been deleted meanwhile: nothing to save then.
+    if (repo.getConversation(conversationId)) {
+      repo.updateMessage(assistantMessage.id, { content: final.content, reasoning: final.reasoning, status, error })
+      repo.updateConversationMeta(conversationId, { updatedAt: Date.now() })
+    }
+    const active = this.active.get(handle.window.id)
+    if (active?.controller === controller) this.active.delete(handle.window.id)
+    this.emit(handle, { type: 'end', conversationId, message: final })
+    if (!handle.window.isDestroyed()) this.broadcastLike(handle)
+  }
+
+  /** The attached tabs, read side by side (each one 3 s at most). */
+  private async readTabs(handle: BrowserWindowHandle, tabIds: TabId[], signal: AbortSignal): Promise<AiPromptTab[]> {
+    return Promise.all(
+      tabIds.map(async (tabId) => {
+        const wc = handle.tabs.get(tabId)
+        const info = handle.tabs.snapshot(tabId) ?? { title: '', url: '', favicon: null }
+        if (!wc) return { ref: { tabId, title: info.title, url: info.url, host: hostOf(info.url), favicon: info.favicon, charCount: 0, truncated: false, blocked: true }, text: '' }
+        return this.extract(wc, tabId, info, { signal })
+      })
+    )
+  }
+}

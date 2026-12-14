@@ -89,7 +89,28 @@ const MIGRATIONS: string[] = [
   // 12 — lookups by favorite container or URL, and ordered tabs for a saved window.
   `CREATE INDEX IF NOT EXISTS favorites_folder_id ON favorites(folder_id);
    CREATE INDEX IF NOT EXISTS favorites_url ON favorites(url);
-   CREATE INDEX IF NOT EXISTS tab_sessions_window ON tab_sessions(window_id, tab_index);`
+   CREATE INDEX IF NOT EXISTS tab_sessions_window ON tab_sessions(window_id, tab_index);`,
+  // 13 — AI assistant sidebar: provider API keys (encrypted with the OS keychain: safeStorage), and
+  // the conversations of normal windows (private windows keep theirs in memory only).
+  `CREATE TABLE ai_provider_keys (
+     provider_id TEXT PRIMARY KEY, api_key BLOB NOT NULL, hint TEXT, updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE ai_conversations (
+     id TEXT PRIMARY KEY, title TEXT NOT NULL, provider_id TEXT NOT NULL, model TEXT NOT NULL,
+     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE ai_messages (
+     id TEXT PRIMARY KEY,
+     conversation_id TEXT NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+     role TEXT NOT NULL, content TEXT NOT NULL, reasoning TEXT,
+     context_tabs TEXT NOT NULL DEFAULT '[]', provider_id TEXT, model TEXT,
+     status TEXT NOT NULL DEFAULT 'done', error TEXT, created_at INTEGER NOT NULL
+   );
+   CREATE INDEX ai_messages_conv_created ON ai_messages(conversation_id, created_at);
+   CREATE INDEX ai_conversations_updated ON ai_conversations(updated_at DESC);`,
+  // 14 — an AI key is bound to the origin it was saved for (Ollama / custom server): moved to
+  // another address, it is not sent there.
+  `ALTER TABLE ai_provider_keys ADD COLUMN base_origin TEXT;`
 ]
 
 export function openDatabase(dir: string): Db {

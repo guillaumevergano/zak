@@ -403,6 +403,13 @@ body.private {
   outline: 2px solid var(--color-iris);
   outline-offset: 3px;
 }
+.tool-surface .ai-input-frame:has(> textarea:focus-visible) {
+  outline: 2px solid var(--color-iris-ring);
+  outline-offset: 1px;
+}
+.tool-surface .ai-input-frame > textarea:focus-visible {
+  outline: none;
+}
 .tool-surface summary {
   list-style: none;
   cursor: pointer;

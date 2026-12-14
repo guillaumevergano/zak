@@ -196,7 +196,21 @@
     },
     "disabledExtensions": { "type": "array", "items": { "type": "string" }, "description": "Ids of extensions switched off." },
     "onboarded": { "type": "boolean", "description": "The welcome page has been shown." },
-    "lastSeenVersion": { "type": ["string", "null"], "default": null, "description": "The last version of Zak opened (written by Zak at launch). After an update, Zak opens zak://updates/?updated=1 once to show what's new." }
+    "lastSeenVersion": { "type": ["string", "null"], "default": null, "description": "The last version of Zak opened (written by Zak at launch). After an update, Zak opens zak://updates/?updated=1 once to show what's new." },
+    "ai": {
+      "type": "object",
+      "description": "AI assistant sidebar (⌘⇧A). API keys are never stored here: Zak keeps them encrypted with the system keychain in its database.",
+      "properties": {
+        "open": { "type": "boolean", "default": false, "description": "The assistant sidebar is shown." },
+        "width": { "type": "number", "minimum": 300, "maximum": 620, "default": 380, "description": "Width of the assistant sidebar, in pixels." },
+        "activeProviderId": { "enum": ["openai", "anthropic", "deepseek", "gemini", "mistral", "openrouter", "ollama", "custom"], "default": "openai", "description": "Provider the next question goes to." },
+        "activeModels": { "type": "object", "propertyNames": { "enum": ["openai", "anthropic", "deepseek", "gemini", "mistral", "openrouter", "ollama", "custom"] }, "additionalProperties": { "type": "string", "maxLength": 200 }, "description": "Model chosen for each provider." },
+        "baseUrls": { "type": "object", "properties": { "ollama": { "type": "string", "format": "uri" }, "custom": { "type": "string", "format": "uri" } }, "additionalProperties": false, "description": "Address of Ollama's or the custom OpenAI-compatible server's API: https:// only, http:// only for this computer (localhost, 127.0.0.1, [::1]). Required for \"custom\". The cloud providers (OpenAI, Anthropic, DeepSeek, Gemini, Mistral, OpenRouter) are always called at their own address. A saved API key is only sent to the address it was saved for: changing the address forgets it." },
+        "customName": { "type": "string", "maxLength": 60, "default": "", "description": "Display name of the custom OpenAI-compatible provider." },
+        "customModels": { "type": "object", "propertyNames": { "enum": ["openai", "anthropic", "deepseek", "gemini", "mistral", "openrouter", "ollama", "custom"] }, "additionalProperties": { "type": "array", "items": { "type": "string", "maxLength": 200 } }, "description": "Models found on (or typed for) each provider, on top of its defaults." },
+        "includeCurrentTab": { "type": "boolean", "default": true, "description": "Attach the tab shown in the window to each question." }
+      }
+    }
   },
   "$defs": {
     "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }

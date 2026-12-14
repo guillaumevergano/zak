@@ -97,4 +97,21 @@ All three checks must pass before you finish.
   ISC): flat surfaces without shadows, violet for the main action and selections, and the class
   `tool-surface` on their root, which makes them follow Zak's light / dark theme even in the
   overlay view (other popovers stay light there). Their French texts say « tu ».
+- Native right-hand AI sidebar (`src/main/ai/`, `src/shared/ai.ts`, `src/renderer/src/components/ai/`,
+  `Cmd/Ctrl+Shift+A` or toolbar button): BYOK with `safeStorage`-encrypted keys in SQLite
+  (`ai_provider_keys`, never exposed to renderer or `config.json`), extensible providers (OpenAI,
+  Anthropic Claude, DeepSeek, Google Gemini, Mistral, OpenRouter, Ollama, Custom OpenAI-compatible),
+  streaming Markdown (pure React, no raw HTML), cancellation, SQLite history (ephemeral in-memory
+  only in private windows), explicit active-tab sharing toggle, `@` mention multi-tab autocomplete,
+  isolated-world page extraction (`AI_EXTRACT_WORLD_ID = 2005`, hidden elements skipped, internal
+  pages blocked), and per-request nonce prompt-injection fencing.
+- Automatic release notes (`src/main/updates/Updater.ts`, `src/shared/updates.ts`, `zak://updates`):
+  bundles `release-notes/*.md` via `virtual:release-notes` for offline fallback and previous-version
+  history, merges with GitHub Releases, opens `zak://updates/?updated=1` automatically once per
+  newly installed version (`lastSeenVersion`, excluded from session restore), and renders structured
+  non-HTML Markdown sections.
+- Performance benchmark: `node scripts/bench.mjs` measures hot SQLite paths (`HistoryStore` and
+  `FavoritesStore`). Navigation/popup/chrome security guards live in
+  `src/main/tabs/navigationGuards.ts`, `src/main/windows/chromeGuards.ts`, and
+  `src/main/sidebar/iconUrl.ts`.
 - DRM streaming can't be tested in development or in your own builds (it needs the signed release).

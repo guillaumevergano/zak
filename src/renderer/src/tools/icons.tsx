@@ -3,6 +3,15 @@
  * ones used, as SVG markup drawn with a thin stroke.
  */
 const ICONS = {
+  sparkles: '<path d="M9.94 14.34 9 17l-.94-2.66a5 5 0 0 0-3.4-3.4L2 10l2.66-.94a5 5 0 0 0 3.4-3.4L9 3l.94 2.66a5 5 0 0 0 3.4 3.4L16 10l-2.66.94a5 5 0 0 0-3.4 3.4Z"/><path d="M19 11v6m-3-3h6m-5-9v4m-2-2h4"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>',
+  history: '<path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7"/><path d="M12 7v5l3 2"/>',
+  'square-pen': '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M20.7 3.3a2 2 0 0 1 0 2.8L12 15l-4 1 1-4 8.9-8.7a2 2 0 0 1 2.8 0Z"/>',
+  'at-sign': '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><ellipse cx="12" cy="12" rx="4" ry="10"/>',
+  'key-round': '<path d="M21 7a5 5 0 0 1-7.5 4.3L7 18v3H3v-4l8.7-8.7A5 5 0 1 1 21 7Z"/><path d="M17 7h.01"/>',
+  'shield-alert': '<path d="M12 22c4-2 8-5.5 8-11V5l-8-3-8 3v6c0 5.5 4 9 8 11Z"/><path d="M12 8v4m0 4h.01"/>',
+  'refresh-cw': '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.3 7a7 7 0 0 1 11.6-1L20 9M4 15l2.1 3a7 7 0 0 0 11.6-1"/>',
   'scan-line': '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
   'languages': '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
   'video': '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
