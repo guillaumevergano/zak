@@ -74,9 +74,13 @@ export function bundledNotesUpTo(bundled: BundledReleaseNote[], current: string)
   return bundled.filter((note) => compareVersions(note.version, current) <= 0)
 }
 
-/** After an update, the notes open once: only when the previously seen version is older. */
-export function shouldShowPostUpdateNotes(currentVersion: string, lastSeenVersion: string | null): boolean {
-  return lastSeenVersion !== null && compareVersions(currentVersion, lastSeenVersion) > 0
+/**
+ * After an update, the notes open once: only when the previously seen version is older. Versions
+ * before 0.4.0 didn't record it: a profile already used without one comes from them.
+ */
+export function shouldShowPostUpdateNotes(currentVersion: string, lastSeenVersion: string | null, usedBefore: boolean): boolean {
+  if (lastSeenVersion === null) return usedBefore
+  return compareVersions(currentVersion, lastSeenVersion) > 0
 }
 
 export type NoteSection = 'features' | 'fixes' | 'breaking' | 'other'

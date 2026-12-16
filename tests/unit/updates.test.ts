@@ -23,12 +23,14 @@ describe('compareVersions', () => {
 
 describe('shouldShowPostUpdateNotes', () => {
   it('shows the notes only after installing a newer version', () => {
-    expect(shouldShowPostUpdateNotes('0.3.2', null)).toBe(false)
-    expect(shouldShowPostUpdateNotes('0.3.2', '0.3.2')).toBe(false)
-    expect(shouldShowPostUpdateNotes('v0.3.2', '0.3.2')).toBe(false)
-    expect(shouldShowPostUpdateNotes('0.3.1', '0.3.2')).toBe(false)
-    expect(shouldShowPostUpdateNotes('0.3.2', '0.3.1')).toBe(true)
-    expect(shouldShowPostUpdateNotes('0.4.0', '0.3.9')).toBe(true)
+    // A fresh profile has nothing to catch up on; one used before 0.4.0 has no version recorded.
+    expect(shouldShowPostUpdateNotes('0.4.0', null, false)).toBe(false)
+    expect(shouldShowPostUpdateNotes('0.4.0', null, true)).toBe(true)
+    expect(shouldShowPostUpdateNotes('0.3.2', '0.3.2', true)).toBe(false)
+    expect(shouldShowPostUpdateNotes('v0.3.2', '0.3.2', true)).toBe(false)
+    expect(shouldShowPostUpdateNotes('0.3.1', '0.3.2', true)).toBe(false)
+    expect(shouldShowPostUpdateNotes('0.3.2', '0.3.1', true)).toBe(true)
+    expect(shouldShowPostUpdateNotes('0.4.0', '0.3.9', true)).toBe(true)
   })
 })
 

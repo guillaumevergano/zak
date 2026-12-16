@@ -56,6 +56,12 @@ turn this protection off in Settings → Security.
   video from the list) deletes it from hellozak.com.
 - **Colors** (eyedropper, brand kits) never leave your computer; a brand kit keeps the logo and
   icon fetched from the site itself.
+- **AI assistant** (the panel on the right): nothing is sent until you ask a question. Your question,
+  the conversation so far and the text of the pages shown as attached then go to the provider you
+  chose, through its own command-line tool and your own account: OpenAI (ChatGPT / Codex) or Google
+  (Gemini). Their privacy policies apply. The page you're on is attached by default, except in
+  private windows; one click in the panel leaves it out. Conversations are kept in your profile folder, and you
+  can delete them in the panel; those of private windows stay in memory only.
 
 ## AI agents (MCP)
 
