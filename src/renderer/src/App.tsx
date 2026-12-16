@@ -46,6 +46,7 @@ export function App(): JSX.Element {
     const { setTabsState, focusOmnibox, setSidebar, toggleSidebar, setDownloads } = useBrowserStore.getState()
     const offs = [
       api.on('tabs:state', setTabsState),
+      api.on('widevine:status', setWidevine),
       api.on('tabs:scroll', ({ tabId, scroll }) => useBrowserStore.getState().setScroll(tabId, scroll)),
       api.on('omnibox:focus', focusOmnibox),
       api.on('sidebar:state', setSidebar),

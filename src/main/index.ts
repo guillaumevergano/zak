@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, components, dialog, ipcMain, nativeTheme, shell, webContents, type IpcMainInvokeEvent } from 'electron'
 import { DOWNLOADS_PAGE_URL, NEWTAB_PAGE_URL, SETTINGS_PAGE_URL, UPDATES_PAGE_URL, WELCOME_PAGE_URL, type InvokeChannel, type InvokeChannels, type SendChannel, type SendChannels } from '@shared/ipc'
-import type { GeneralSettings, McpState, WidevineStatus } from '@shared/types'
+import type { GeneralSettings, McpState } from '@shared/types'
 import { resolveLang, setLang, t, type LangSetting } from '@shared/i18n'
 import { chromeUserAgent, identitySettled } from './userAgent'
 import { SessionManager } from './sessions/SessionManager'
@@ -74,7 +74,7 @@ function openFilesPrivacy(): null {
   return null
 }
 import { installAppMenu } from './menu/AppMenu'
-import { showSplash } from './windows/Splash'
+import { WidevineLoader } from './widevine'
 import { Updater } from './updates/Updater'
 import { installShortcuts } from './shortcuts/Shortcuts'
 import { openDatabase } from './store/db'
@@ -141,28 +141,12 @@ startCrashReporter()
 const links = new LinkReceiver()
 const primaryInstance = links.install()
 
-let widevine: WidevineStatus = { ready: false, detail: 'pending' }
-
-const WIDEVINE_WAIT_MS = 20_000
-
-async function waitForWidevine(): Promise<void> {
-  try {
-    // castLabs ECS: downloads/registers the Widevine CDM on first launch (can take a few seconds).
-    // Never wait forever (offline, captive portal, slow server): open the browser after 20 s, the
-    // download goes on and DRM videos play once it's done.
-    const ready = components.whenReady().then(() => true)
-    const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), WIDEVINE_WAIT_MS).unref())
-    if (!(await Promise.race([ready, late]))) {
-      widevine = { ready: false, detail: 'still downloading' }
-      void ready.then(() => (widevine = { ready: true, detail: JSON.stringify(components.status()) })).catch(() => {})
-      return
-    }
-    widevine = { ready: true, detail: JSON.stringify(components.status()) }
-  } catch (err) {
-    widevine = { ready: false, detail: String(err) }
-  }
-  console.log('[widevine]', widevine)
-}
+// E2E hook (tests/e2e/widevine.spec.ts): simulate a slow/hung CDM check to verify startup never blocks.
+const widevineComponents =
+  process.env['ZAK_E2E'] === '1' && process.env['ZAK_WIDEVINE_HANG'] === '1'
+    ? { whenReady: () => new Promise<void>(() => {}), status: () => ({}) }
+    : components
+const widevine = new WidevineLoader(widevineComponents)
 
 function handle<C extends InvokeChannel>(
   channel: C,
@@ -238,7 +222,7 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('tabGroups:update', (e, groupId, changes) => tabsOf(e).updateGroup(groupId, changes))
   handle('tabGroups:showMenu', (e, groupId) => windows.showGroupMenu(windowOf(e), groupId))
   handle('tabs:getState', (e) => tabsOf(e).getState())
-  handle('widevine:getStatus', () => widevine)
+  handle('widevine:getStatus', () => widevine.getStatus())
 
   handle('sidebar:getState', (e) => sidebar.state(windowOf(e)))
   handle('sidebar:setLayout', (e, layout) => {
@@ -371,13 +355,9 @@ app.whenReady().then(async () => {
   setLang(resolveLang((process.env['ZAK_LANG'] as LangSetting | undefined) ?? settings.getGeneral().language, app.getLocale()))
   // Packaged builds get the icon from the bundle; in development, show it in the Dock too.
   if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(__dirname, '../../build/icon.png'))
-  // Usually instant; on first launch the CDM download takes a few seconds: show why nothing opens.
-  let splash: BrowserWindow | null = null
-  const splashTimer = setTimeout(() => (splash = showSplash()), 400)
+  // castLabs ECS checks/downloads the Widevine CDM on every launch: never block the window on it.
+  void widevine.start()
   const swipeEnabled = twoFingerSwipeEnabled()
-  await waitForWidevine()
-  clearTimeout(splashTimer)
-
   const sessions = new SessionManager()
   const browsingSession = sessions.getMain()
   // Not awaited: the cached lists load in a moment, the first download must not delay the window.
@@ -387,6 +367,7 @@ app.whenReady().then(async () => {
   void enableAdBlocker(browsingSession, guard)
   const pip = new PipController(() => settings.getPip())
   const windows = new WindowManager(sessions, pip)
+  widevine.onChange((status) => windows.broadcast('widevine:status', status))
   const miniPlayer = new MiniPlayer(windows)
   pip.miniPlayer = miniPlayer
   const translateTool = new TranslateTool(settings)
@@ -913,8 +894,6 @@ app.whenReady().then(async () => {
     windows.create([], { tabs })
   } else windows.create(launchUrls)
   links.start((urls) => windows.openFromSystem(urls))
-  // Closed only now: on Windows/Linux, no window at all would quit the app.
-  ;(splash as BrowserWindow | null)?.destroy()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) windows.create()

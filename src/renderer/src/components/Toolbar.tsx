@@ -54,7 +54,7 @@ export function Toolbar({ widevine }: { widevine: WidevineStatus | null }): JSX.
           </ToolButton>
         )}
         <Omnibox tab={tab} />
-        {widevine && !widevine.ready && (
+        {widevine?.state === 'error' && (
           <span
             title={widevine.detail}
             className="shrink-0 rounded-full bg-pink/10 px-3 py-1 text-xs font-semibold whitespace-nowrap text-pink-button"

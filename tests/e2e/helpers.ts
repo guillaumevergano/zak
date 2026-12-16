@@ -54,8 +54,8 @@ export async function forceClose(app: ElectronApplication): Promise<void> {
 }
 
 /**
- * The chrome UI of the first browser window. Not `app.firstWindow()`: on a fresh profile the
- * « Préparation du lecteur vidéo… » splash can come first.
+ * The chrome UI of the first browser window. Not `app.firstWindow()`: tab pages and the
+ * overlay view also appear in `app.windows()`.
  */
 export async function firstChrome(app: ElectronApplication): Promise<Page> {
   const isChrome = (p: Page): boolean => /\/index\.html(\?|$)|^http:\/\/localhost:\d+\/$/.test(p.url()) && !p.url().includes('#overlay')

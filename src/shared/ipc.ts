@@ -271,6 +271,8 @@ export interface SendChannels {
 /** main → renderer events (webContents.send / ipcRenderer.on). */
 export interface EventChannels {
   'tabs:state': TabsState
+  /** Widevine CDM finished loading (ready) or failed (error); the chrome UI hides the warning while loading. */
+  'widevine:status': WidevineStatus
   /** A page scrolled or changed height (null: new page, nothing known yet). */
   'tabs:scroll': { tabId: TabId; scroll: PageScroll | null }
   /** Cmd/Ctrl+L, new tab: focus and select the omnibox. */
@@ -415,6 +417,7 @@ export const INVOKE_CHANNELS = [
 export const SEND_CHANNELS = ['layout:update', 'downloads:drag', 'tools:screenshotDrag', 'miniplayer:move', 'record:chunk'] as const satisfies readonly SendChannel[]
 export const EVENT_CHANNELS = [
   'tabs:state',
+  'widevine:status',
   'tabs:scroll',
   'omnibox:focus',
   'sidebar:state',

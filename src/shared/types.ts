@@ -78,7 +78,10 @@ export interface LayoutInsets {
   bottom: number
 }
 
+export type WidevineState = 'loading' | 'ready' | 'error'
+
 export interface WidevineStatus {
+  state: WidevineState
   ready: boolean
   /** Raw status from castLabs `components.status()`, for diagnostics. */
   detail: string

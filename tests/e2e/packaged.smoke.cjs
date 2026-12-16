@@ -28,8 +28,8 @@ const check = (ok, what) => {
     env: { ...withoutRunAsNode(process.env), ZAK_USER_DATA: mkdtempSync(join(tmpdir(), 'zak-packaged-')), ZAK_LANG: 'fr', ZAK_E2E: '1' }
   })
   const isChrome = (p) => /\/index\.html(\?|$)/.test(p.url()) && !p.url().includes('#overlay')
-  // A fresh profile first fetches the Widevine CDM (up to 20 s, more on a slow CI runner).
-  for (let i = 0; i < 450 && !app.windows().some(isChrome); i++) await new Promise((r) => setTimeout(r, 200))
+  // The chrome window opens without waiting on Widevine (allow up to 30 s on a slow CI runner).
+  for (let i = 0; i < 150 && !app.windows().some(isChrome); i++) await new Promise((r) => setTimeout(r, 200))
   const chrome = app.windows().find(isChrome)
   check(Boolean(chrome), 'chrome UI loaded')
   if (!chrome) {
@@ -38,7 +38,13 @@ const check = (ok, what) => {
   }
   await chrome.waitForSelector('[data-testid="tab"]')
 
-  const widevine = await chrome.evaluate(() => window.zak.invoke('widevine:getStatus'))
+  // A fresh profile first fetches the Widevine CDM (up to 60 s, more on a slow CI runner).
+  let widevine = await chrome.evaluate(() => window.zak.invoke('widevine:getStatus'))
+  for (let i = 0; i < 300 && widevine.state === 'loading'; i++) {
+    await new Promise((r) => setTimeout(r, 200))
+    widevine = await chrome.evaluate(() => window.zak.invoke('widevine:getStatus'))
+  }
+  check(widevine.state !== 'loading', `Widevine settled (${widevine.state})`)
   check(widevine.ready, `Widevine CDM ready (${widevine.detail.slice(0, 80)}…)`)
 
   const id = await chrome.evaluate(() =>

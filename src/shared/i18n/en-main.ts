@@ -158,8 +158,6 @@ export const EN_MAIN: Record<string, string> = {
   Confidentialité: 'Privacy',
 
   // Windows, passwords list in pages
-  'Préparation du lecteur vidéo…': 'Getting the video player ready…',
-  'Premier lancement : téléchargement du module Widevine': 'First launch: downloading the Widevine module',
   'Zak (navigation privée)': 'Zak (private browsing)',
   'Mots de passe enregistrés dans Zak': 'Passwords saved in Zak',
   '(sans identifiant)': '(no username)',
