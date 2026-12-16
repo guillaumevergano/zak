@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-/** e2e tests drive the built app (`npm run test:e2e` builds first). */
+/** e2e tests drive the built app: `npm run test:e2e` builds and runs the core specs, `npm run test:e2e:all` the full `tests/e2e` suite. */
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 90_000,

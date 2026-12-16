@@ -8,4 +8,4 @@
 
 - [ ] `npm run typecheck`
 - [ ] `npm test`
-- [ ] `npm run test:e2e`
+- [ ] `npm run test:e2e` (plus any spec under `tests/e2e/` covering this change, or `npm run test:e2e:all`)

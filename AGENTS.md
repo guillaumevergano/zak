@@ -29,7 +29,8 @@ npm install
 npm run dev          # app with hot reload
 npm run typecheck
 npm test             # unit tests
-npm run test:e2e     # builds, then end-to-end tests (needs a desktop session)
+npm run test:e2e     # builds, then core end-to-end tests (needs a desktop session)
+npm run test:e2e:all # full Playwright suite (all specs in tests/e2e/)
 ```
 
 All three checks must pass before you finish.

@@ -29,7 +29,8 @@ Requirements: Node.js 22 (see `.nvmrc`), macOS or Windows (Linux is best effort)
 npm install          # also downloads the castLabs Electron build
 npm run dev          # the app, with hot reload of the interface
 npm test             # unit tests (Vitest)
-npm run test:e2e     # end-to-end tests (Playwright, drives the real app)
+npm run test:e2e     # core end-to-end tests (Playwright, drives the real app)
+npm run test:e2e:all # full end-to-end suite (all specs in tests/e2e/)
 npm run typecheck
 ```
 

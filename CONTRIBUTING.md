@@ -33,7 +33,8 @@ Run these before opening a pull request; CI runs them too.
 ```bash
 npm run typecheck
 npm test
-npm run test:e2e     # needs a desktop session; keep the test window focused
+npm run test:e2e     # core end-to-end tests (needs a desktop session)
+npm run test:e2e:all # full end-to-end suite (all specs in tests/e2e/)
 ```
 
 Add or update tests with your change: a unit test for logic, a Playwright test for a user flow.
