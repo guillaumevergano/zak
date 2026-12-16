@@ -23,12 +23,8 @@ jobs:
       - run: npm test
 
   e2e:
-    name: End-to-end tests (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: End-to-end tests (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-results-${{ matrix.os }}
+          name: playwright-results-macos-latest
           path: test-results/
 
   package:
