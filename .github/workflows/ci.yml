@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -24,6 +28,7 @@ jobs:
 
   e2e:
     name: End-to-end tests (macos-latest)
+    timeout-minutes: 15
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,9 +37,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # CI runs only the core E2E specs on macOS; every other spec stays in tests/e2e/ and runs via `npm run test:e2e:all`.
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: playwright-results-macos-latest
           path: test-results/

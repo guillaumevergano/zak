@@ -1,19 +1,13 @@
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { appEnv, clickMenu, firstChrome, forceClose } from './helpers'
-
-const root = join(__dirname, '../..')
-// The castLabs Electron binary (the `electron` package exports its path).
-const electronPath = require('electron') as unknown as string
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { appEnv, clickMenu, firstChrome, forceClose, launchElectron } from './helpers'
 
 let app: ElectronApplication
 let chrome: Page
 
 test.beforeAll(async () => {
-  app = await electron.launch({
-    executablePath: electronPath,
-    args: [root],
+  app = await launchElectron({
     env: {
       ...appEnv(),
       // Kept between runs: the Widevine CDM and the ad-block lists are downloaded only once.

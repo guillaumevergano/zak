@@ -2,11 +2,8 @@ import { join } from 'node:path'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type { Server } from 'node:http'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { appEnv, firstChrome, forceClose, serve } from './helpers'
-
-const root = join(__dirname, '../..')
-const electronPath = require('electron') as unknown as string
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { appEnv, firstChrome, forceClose, launchElectron, serve } from './helpers'
 
 let app: ElectronApplication
 let chrome: Page
@@ -20,9 +17,7 @@ test.beforeAll(async () => {
   })
   // Fresh profile: an empty favorites database.
   const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-sidebar-'))
-  app = await electron.launch({
-    executablePath: electronPath,
-    args: [root],
+  app = await launchElectron({
     env: { ...appEnv(), ZAK_USER_DATA: profile, ZAK_LANG: 'fr', ZAK_E2E: '1' }
   })
   chrome = await firstChrome(app)

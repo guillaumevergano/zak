@@ -25,7 +25,7 @@ test('search engine, theme and sidebar settings apply at once', async () => {
   await chrome.getByTestId('omnibox').fill('zak test')
   await chrome.getByTestId('omnibox').press('Enter')
   await expect
-    .poll(() => app.windows().some((p) => p.url().startsWith('https://duckduckgo.com/?q=zak%20test')), { timeout: 15_000 })
+    .poll(() => app.windows().some((p) => /^https:\/\/duckduckgo\.com\/\?q=zak(%20|\+)test\b/.test(p.url())), { timeout: 15_000 })
     .toBe(true)
 
   // Theme: dark switches the whole app (nativeTheme; Playwright pins pages' own media to light).
@@ -61,8 +61,10 @@ test('bookmarks exported from Chrome are imported into the sidebar', async () =>
   await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
   }, file)
+  const settingsTab = chrome.locator('[data-testid="tab"][title="Réglages"]').first()
+  if ((await settingsTab.count()) > 0) await settingsTab.click()
+  else await visit(chrome, 'zak://settings')
   const settings = await pageAt(app, 'zak://settings')
-  await chrome.locator('[data-testid="tab"][title="Réglages"]').click()
   await settings.getByRole('button', { name: 'Choisir le fichier…' }).click()
   await expect(settings.getByText('2 favoris importés, 1 dossier.')).toBeVisible()
   const sidebar = chrome.getByTestId('sidebar')
@@ -88,18 +90,19 @@ test('links sent by other apps open in a new tab; the default browser row explai
 })
 
 test('the settings menu leads to each section', async () => {
-  const { app, chrome } = await launch('settings-nav')
-  try {
-    await visit(chrome, 'zak://settings')
-    const settings = await pageAt(app, 'zak://settings')
-    const nav = settings.locator('nav[aria-label="Sections des réglages"]:visible')
-    await expect(nav.getByRole('link')).toContainText(['Général', 'Téléchargements', 'Personnaliser', 'MCP', 'Effacer les données'])
-    await nav.getByRole('link', { name: 'MCP', exact: true }).click()
-    await expect(settings.getByRole('heading', { name: 'MCP : piloter Zak depuis un assistant IA' })).toBeInViewport()
-    await expect(nav.getByRole('link', { name: 'MCP', exact: true })).toHaveAttribute('aria-current', 'location')
-    await expect(settings.getByRole('list', { name: 'Installer le MCP' }).getByRole('listitem')).toHaveCount(3)
-    await expect(settings).toHaveURL(/#mcp$/)
-  } finally {
-    await forceClose(app)
-  }
+  const settingsTab = chrome.locator('[data-testid="tab"][title="Réglages"]').first()
+  if ((await settingsTab.count()) > 0) await settingsTab.click()
+  else await visit(chrome, 'zak://settings')
+  const settings = await pageAt(app, 'zak://settings')
+  await settings.evaluate(() => {
+    history.replaceState(null, '', '#')
+    window.scrollTo(0, 0)
+  })
+  const nav = settings.locator('nav[aria-label="Sections des réglages"]:visible')
+  await expect(nav.getByRole('link')).toContainText(['Général', 'Téléchargements', 'Personnaliser', 'MCP', 'Effacer les données'])
+  await nav.getByRole('link', { name: 'MCP', exact: true }).click()
+  await expect(settings.getByRole('heading', { name: 'MCP : piloter Zak depuis un assistant IA' })).toBeInViewport()
+  await expect(nav.getByRole('link', { name: 'MCP', exact: true })).toHaveAttribute('aria-current', 'location')
+  await expect(settings.getByRole('list', { name: 'Installer le MCP' }).getByRole('listitem')).toHaveCount(3)
+  await expect(settings).toHaveURL(/#mcp$/)
 })

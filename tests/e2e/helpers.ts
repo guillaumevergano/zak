@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { electronLaunchArgs, forceCloseWithTimeout } from './processUtils'
 
 const root = join(__dirname, '../..')
 const electronPath = require('electron') as unknown as string
@@ -18,6 +19,22 @@ export function appEnv(): NodeJS.ProcessEnv {
   return env
 }
 
+/** Launches the built app with the shared stability flags and a bounded launch timeout. */
+export async function launchElectron(options: {
+  env: NodeJS.ProcessEnv
+  args?: string[]
+  colorScheme?: 'light' | null
+  timeout?: number
+}): Promise<ElectronApplication> {
+  return electron.launch({
+    executablePath: electronPath,
+    args: electronLaunchArgs(root, options.args),
+    env: options.env,
+    timeout: options.timeout ?? 30_000,
+    ...(options.colorScheme !== undefined ? { colorScheme: options.colorScheme } : {})
+  })
+}
+
 /** Launches the built app on a fresh profile (or `profile`, to relaunch on the same one). */
 export async function launch(
   name: string,
@@ -29,9 +46,7 @@ export async function launch(
   const dir = profile ?? mkdtempSync(join(tmpdir(), `zak-e2e-${name}-`))
   // Profiles of their own: never the list of the Zak installed on this computer.
   const profiles = join(dir, 'Zak Profiles')
-  const app = await electron.launch({
-    executablePath: electronPath,
-    args: [root],
+  const app = await launchElectron({
     env: { ...appEnv(), ZAK_USER_DATA: dir, ZAK_PROFILES_DIR: profiles, ZAK_E2E: '1', ZAK_LANG: 'fr', ...env },
     colorScheme
   })
@@ -48,18 +63,16 @@ export async function launch(
 
 /** Closes the app, killing it if it doesn't quit: a stuck app makes the worker's teardown time out. */
 export async function forceClose(app: ElectronApplication): Promise<void> {
-  const closed = app.close().then(() => true, () => true)
-  const timedOut = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000))
-  if (!(await Promise.race([closed, timedOut]))) app.process().kill('SIGKILL')
+  await forceCloseWithTimeout(app)
 }
 
 /**
  * The chrome UI of the first browser window. Not `app.firstWindow()`: tab pages and the
  * overlay view also appear in `app.windows()`.
  */
-export async function firstChrome(app: ElectronApplication): Promise<Page> {
+export async function firstChrome(app: ElectronApplication, timeout = 30_000): Promise<Page> {
   const isChrome = (p: Page): boolean => /\/index\.html(\?|$)|^http:\/\/localhost:\d+\/$/.test(p.url()) && !p.url().includes('#overlay')
-  await expect.poll(() => app.windows().some(isChrome), { timeout: 60_000 }).toBe(true)
+  await expect.poll(() => app.windows().some(isChrome), { timeout }).toBe(true)
   return app.windows().find(isChrome)!
 }
 
