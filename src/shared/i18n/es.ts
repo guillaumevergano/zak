@@ -140,6 +140,8 @@ export const ES: Record<string, string> = {
   'Site de Zak': 'Sitio web de Zak',
   'Signaler un problème…': 'Informar de un problema…',
   'Confidentialité': 'Privacidad',
+  'Préparation du lecteur vidéo…': 'Preparando el reproductor de vídeo…',
+  'Premier lancement : téléchargement du module Widevine': 'Primer inicio: descargando el módulo Widevine',
   'Zak (navigation privée)': 'Zak (navegación privada)',
   'Mots de passe enregistrés dans Zak': 'Contraseñas guardadas en Zak',
   '(sans identifiant)': '(sin nombre de usuario)',

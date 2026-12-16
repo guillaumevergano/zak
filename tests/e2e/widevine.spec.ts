@@ -1,10 +1,16 @@
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { forceClose, launch } from './helpers'
 
 test('startup opens the browser without blocking on Widevine and only warns on error', async () => {
   // ZAK_WIDEVINE_HANG simulates a slow/hung component check: startup must still open immediately
   // without a splash window, stay quiet while loading, and never race our synthetic status pushes.
-  const { app, chrome } = await launch('widevine', undefined, { ZAK_WIDEVINE_HANG: '1' })
+  // Only a profile that has the CDM: its first download is waited for.
+  const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-widevine-'))
+  mkdirSync(join(profile, 'WidevineCdm', '4.10.0.0'), { recursive: true })
+  const { app, chrome } = await launch('widevine', profile, { ZAK_WIDEVINE_HANG: '1' })
   try {
     expect(app.windows().some((w) => w.url().startsWith('data:'))).toBe(false)
 

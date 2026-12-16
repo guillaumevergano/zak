@@ -74,7 +74,8 @@ function openFilesPrivacy(): null {
   return null
 }
 import { installAppMenu } from './menu/AppMenu'
-import { WidevineLoader } from './widevine'
+import { showSplash } from './windows/Splash'
+import { WidevineLoader, widevineInstalled } from './widevine'
 import { Updater } from './updates/Updater'
 import { installShortcuts } from './shortcuts/Shortcuts'
 import { openDatabase } from './store/db'
@@ -147,6 +148,9 @@ const widevineComponents =
     ? { whenReady: () => new Promise<void>(() => {}), status: () => ({}) }
     : components
 const widevine = new WidevineLoader(widevineComponents)
+const WIDEVINE_FIRST_WAIT_MS = 20_000
+// Read before Electron is ready: its component updater then removes a folder it finds invalid.
+const hadWidevine = widevineInstalled(app.getPath('userData'))
 
 function handle<C extends InvokeChannel>(
   channel: C,
@@ -355,9 +359,17 @@ app.whenReady().then(async () => {
   setLang(resolveLang((process.env['ZAK_LANG'] as LangSetting | undefined) ?? settings.getGeneral().language, app.getLocale()))
   // Packaged builds get the icon from the bundle; in development, show it in the Dock too.
   if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(__dirname, '../../build/icon.png'))
-  // castLabs ECS checks/downloads the Widevine CDM on every launch: never block the window on it.
-  void widevine.start()
   const swipeEnabled = twoFingerSwipeEnabled()
+  // castLabs ECS checks the Widevine CDM on every launch: the window doesn't wait for it, except for
+  // its first download. Opening the window during that one froze the main process for good on about
+  // one first launch in 13 on Windows. Never wait forever (offline, slow server).
+  const widevineReady = widevine.start()
+  let splash: BrowserWindow | null = null
+  if (!hadWidevine) {
+    const splashTimer = setTimeout(() => (splash = showSplash()), 400)
+    await Promise.race([widevineReady, new Promise<void>((resolve) => setTimeout(resolve, WIDEVINE_FIRST_WAIT_MS).unref())])
+    clearTimeout(splashTimer)
+  }
   const sessions = new SessionManager()
   const browsingSession = sessions.getMain()
   // Not awaited: the cached lists load in a moment, the first download must not delay the window.
@@ -894,6 +906,8 @@ app.whenReady().then(async () => {
     windows.create([], { tabs })
   } else windows.create(launchUrls)
   links.start((urls) => windows.openFromSystem(urls))
+  // Closed only now: on Windows/Linux, no window at all would quit the app.
+  ;(splash as BrowserWindow | null)?.destroy()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) windows.create()

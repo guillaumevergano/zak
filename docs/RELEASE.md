@@ -9,7 +9,7 @@ c'est normal.
 
 | Élément | Où |
 |---|---|
-| Fork castLabs `45.2.1+wvcus`, CDM Widevine chargé en arrière-plan sans bloquer la fenêtre ni afficher d'écran de démarrage | `package.json`, `src/main/widevine.ts`, `src/main/index.ts` |
+| Fork castLabs `45.2.1+wvcus`, CDM Widevine chargé en arrière-plan sans bloquer la fenêtre, sauf son premier téléchargement (écran « Préparation du lecteur vidéo… ») | `package.json`, `src/main/widevine.ts`, `src/main/index.ts` |
 | Signature VMP : macOS **avant** la signature Apple (`afterPack`), Windows **après** Authenticode (`afterSign`) | `electron-builder.yml`, `scripts/hooks/`, `scripts/vmp-sign.js` |
 | Hardened runtime, entitlements (JIT, caméra, micro), notarisation | `electron-builder.yml`, `build/entitlements.mac.plist` |
 | Vérification des prérequis | `npm run release:check` |
