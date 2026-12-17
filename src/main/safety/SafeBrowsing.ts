@@ -1,6 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, webContents } from 'electron'
+import { app, net, webContents } from 'electron'
 import { NEW_TAB_URL, failedUrlOf } from '@shared/url'
 import { Blocklist, findThreat, type Threat } from './blocklist'
 
@@ -120,7 +120,8 @@ export class SafeBrowsing {
 async function download(mirrors: string[]): Promise<string | null> {
   for (const url of mirrors) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
+      // net.fetch, not Node's fetch: see downloadBlocker (adblock/AdBlocker.ts).
+      const response = await net.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(60_000) })
       if (response.ok) {
         const text = await response.text()
         if (text.startsWith('!')) return text // a real list, not a captive portal page
