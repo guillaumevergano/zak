@@ -1,8 +1,5 @@
-import { mkdirSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { WidevineLoader, widevineInstalled } from '../../src/main/widevine'
+import { WidevineLoader } from '../../src/main/widevine'
 
 function deferred(): { promise: Promise<void>; resolve: () => void; reject: (err: unknown) => void } {
   let resolve!: () => void
@@ -13,17 +10,6 @@ function deferred(): { promise: Promise<void>; resolve: () => void; reject: (err
   })
   return { promise, resolve, reject }
 }
-
-describe('widevineInstalled', () => {
-  it('is true once a version of the CDM is in the profile', () => {
-    const profile = mkdtempSync(join(tmpdir(), 'zak-widevine-'))
-    expect(widevineInstalled(profile)).toBe(false)
-    mkdirSync(join(profile, 'WidevineCdm'))
-    expect(widevineInstalled(profile)).toBe(false)
-    mkdirSync(join(profile, 'WidevineCdm', '4.10.3112.0'))
-    expect(widevineInstalled(profile)).toBe(true)
-  })
-})
 
 describe('WidevineLoader', () => {
   it('starts in the loading state', () => {

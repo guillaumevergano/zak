@@ -1,5 +1,3 @@
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import type { WidevineStatus } from '@shared/types'
 
 /** What castLabs' Electron fork exposes for Widevine CDM components. */
@@ -8,18 +6,9 @@ export interface WidevineComponents {
   status(): unknown
 }
 
-/** Has this profile downloaded the CDM already (`WidevineCdm/<version>` in its folder)? */
-export function widevineInstalled(userData: string): boolean {
-  try {
-    return readdirSync(join(userData, 'WidevineCdm')).some((name) => /^\d/.test(name))
-  } catch {
-    return false
-  }
-}
-
 /**
  * Widevine CDM loading, started in the background so the browser window opens immediately
- * once the CDM is there; its first download is waited for (index.ts, CLAUDE.md §6.6). The status starts as `loading`; it settles to `ready` or `error` once
+ * (CLAUDE.md §6.6). The status starts as `loading`; it settles to `ready` or `error` once
  * `components.whenReady()` finishes, and listeners are notified on that change.
  */
 export class WidevineLoader {
