@@ -259,10 +259,9 @@ describe('prompt-injection defense', () => {
     expect(flags.customModels).toEqual({ gemini: ['gemini-2.5-pro'] })
     // A config.json from before (OpenAI by default) or naming a provider still « Bientôt »: ChatGPT / Codex.
     expect(DEFAULT_AI_SETTINGS.activeProviderId).toBe('codex')
-    for (const id of ['openai', 'anthropic', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom']) {
+    for (const id of ['gemini', 'openai', 'anthropic', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom']) {
       expect(normalizeAiSettings({ activeProviderId: id }).activeProviderId).toBe('codex')
     }
-    expect(normalizeAiSettings({ activeProviderId: 'gemini' }).activeProviderId).toBe('gemini')
   })
 
   it('titles a conversation after its first question', () => {
@@ -275,11 +274,11 @@ describe('prompt-injection defense', () => {
   it('lists every provider with its catalog entry', () => {
     expect(AI_PROVIDER_IDS).toHaveLength(9)
     for (const id of AI_PROVIDER_IDS) expect(AI_PROVIDERS[id].id).toBe(id)
-    // The two subscriptions first, available; every other provider « Bientôt ».
+    // The two subscriptions first; only ChatGPT / Codex is available, every other provider « Bientôt ».
     expect(AI_PROVIDER_IDS.slice(0, 2)).toEqual(['codex', 'gemini'])
     expect(AI_PROVIDERS.codex).toMatchObject({ name: 'ChatGPT / Codex', kind: 'codex', authMode: 'subscription', comingSoon: false, requiresApiKey: false })
-    expect(AI_PROVIDERS.gemini).toMatchObject({ name: 'Google Gemini', kind: 'gemini-cli', authMode: 'subscription', comingSoon: false, requiresApiKey: false })
-    expect(AI_PROVIDER_IDS.filter((id) => AI_PROVIDERS[id].comingSoon)).toEqual(['anthropic', 'openai', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom'])
+    expect(AI_PROVIDERS.gemini).toMatchObject({ name: 'Google Gemini', kind: 'gemini-cli', authMode: 'subscription', comingSoon: true, requiresApiKey: false })
+    expect(AI_PROVIDER_IDS.filter((id) => AI_PROVIDERS[id].comingSoon)).toEqual(['gemini', 'anthropic', 'openai', 'deepseek', 'mistral', 'openrouter', 'ollama', 'custom'])
     expect(AI_PROVIDERS.anthropic.name).toBe('Claude')
     expect(AI_PROVIDERS.openai.name).toBe('OpenAI API')
     expect(AI_PROVIDERS.ollama.requiresApiKey).toBe(false)
@@ -895,18 +894,18 @@ describe('AiController', () => {
     expect(state.conversation!.messages.map((m) => [m.role, m.status])).toEqual([['user', 'done'], ['assistant', 'done']])
   })
 
-  it('sends the tabs mentioned with @ to Gemini as well, each in its own fence', async () => {
-    const { controller, windowHandle, ended, gemini } = setup(answer, { initial: { activeProviderId: 'gemini' } })
+  it('sends the tabs mentioned with @ as well, each in its own fence', async () => {
+    const { controller, windowHandle, ended, codex } = setup()
     const win = windowHandle(1, false)
     controller.sendMessage(win, { text: 'Compare ces onglets', conversationId: null, tabIds: [11], includeActiveTab: true })
     await ended(1)
-    expect(gemini.requests).toHaveLength(1)
-    const prompt = gemini.requests[0]!.messages.at(-1)!.content
+    expect(codex.requests).toHaveLength(1)
+    const prompt = codex.requests[0]!.messages.at(-1)!.content
     expect(prompt).toContain('Texte de la page 10')
     expect(prompt).toContain('Texte de la page 11')
     expect([...prompt.matchAll(/<<<END_UNTRUSTED_WEB_PAGE_/g)]).toHaveLength(2)
-    expect(gemini.requests[0]!.messages[0]!.content).toMatch(/The user attached 2 tabs/)
-    expect(gemini.requests[0]!.model).toBe('gemini-2.5-flash')
+    expect(codex.requests[0]!.messages[0]!.content).toMatch(/The user attached 2 tabs/)
+    expect(codex.requests[0]!.model).toBe('gpt-6.2-sol')
   })
 
   it('keeps private conversations in memory only, gone with the window', async () => {
@@ -977,11 +976,12 @@ describe('AiController', () => {
     controller.setSettings(win, { activeProviderId: 'anthropic', width: 400 })
     expect(settings()).toMatchObject({ activeProviderId: 'codex', width: 400 })
     controller.setSettings(win, { activeProviderId: 'gemini' })
-    expect(settings().activeProviderId).toBe('gemini')
+    expect(settings().activeProviderId).toBe('codex')
+    expect(() => controller.sendMessage(win, { text: 'Bonjour', conversationId: null, tabIds: [], providerId: 'gemini' })).toThrow('Google Gemini sera bientôt disponible.')
     const providers = controller.state(win).providers
     expect(providers.map((p) => [p.id, p.comingSoon, p.authMode])).toEqual([
       ['codex', false, 'subscription'],
-      ['gemini', false, 'subscription'],
+      ['gemini', true, 'subscription'],
       ['anthropic', true, 'api-key'],
       ['openai', true, 'api-key'],
       ['deepseek', true, 'api-key'],
@@ -1018,7 +1018,7 @@ describe('AiController', () => {
 
     const out = await controller.logout(win, 'codex')
     expect(out.providers[0]!.subscription).toMatchObject({ signedIn: false, account: null })
-    expect((await controller.refreshAuth(win, 'gemini')).providers[1]!.subscription).toMatchObject({ installed: true })
+    await expect(controller.login(win, 'gemini')).rejects.toThrow('Fournisseur inconnu.')
     await expect(controller.login(win, 'openai')).rejects.toThrow('Fournisseur inconnu.')
     controller.dispose()
     expect(codex.disposed()).toBe(true)
@@ -1047,7 +1047,7 @@ describe('AiController', () => {
     expect(reads).toHaveLength(2)
   })
 
-  it('opening the assistant reads only the chosen provider’s account (Codex is not started for Gemini)', async () => {
+  it('never reads the account of a provider « Bientôt », even when config.json names it', async () => {
     const { controller, windowHandle, codex, gemini } = setup(answer, { initial: { activeProviderId: 'gemini', activeModels: { gemini: 'gemini-2.5-pro' } } })
     const win = windowHandle(1, false)
     let codexReads = 0
@@ -1060,15 +1060,11 @@ describe('AiController', () => {
     controller.state(win)
     await flush()
     await flush()
-    controller.state(win)
-    expect(geminiReads).toBe(1)
-    expect(codexReads).toBe(0)
-    expect(controller.state(win).providers.find((p) => p.id === 'codex')!.subscription).toBeNull()
-    // The settings show every subscription: both are read then.
-    await controller.refreshAuth(win, 'gemini')
+    expect(controller.state(win).settings.activeProviderId).toBe('codex')
+    await controller.refreshAuth(win, 'codex')
     await flush()
-    expect(codexReads).toBe(1)
-    expect(controller.state(win).providers.find((p) => p.id === 'codex')!.subscription).toMatchObject({ signedIn: true })
+    expect(codexReads).toBeGreaterThan(0)
+    expect(geminiReads).toBe(0)
   })
 
   it('lists the models of the subscription account', async () => {
