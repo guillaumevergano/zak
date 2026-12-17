@@ -59,7 +59,8 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     name: 'Google Gemini',
     kind: 'gemini-cli',
     authMode: 'subscription',
-    comingSoon: false,
+    // Google ended Gemini CLI for personal accounts on June 18th 2026: « Bientôt » until Zak has another way in.
+    comingSoon: true,
     defaultBaseUrl: '',
     requiresApiKey: false,
     defaultModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']

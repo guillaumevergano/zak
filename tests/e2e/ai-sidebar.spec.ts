@@ -140,7 +140,7 @@ test('AI sidebar streams answers through the ChatGPT subscription with explicit 
       await expect.poll(() => alpha.evaluate(() => innerWidth)).toBeLessThan(before - 250)
     })
 
-    await test.step('ChatGPT / Codex is the default; Gemini is the other choice; every other provider is « Bientôt »', async () => {
+    await test.step('ChatGPT / Codex is the only choice; every other provider is « Bientôt »', async () => {
       await expect(sidebar.getByTestId('ai-setup-banner')).toContainText('Connecte ton compte ChatGPT / Codex pour commencer.')
       await expect(sidebar.getByTestId('ai-empty-hint')).toHaveText('Connecte ton compte ChatGPT / Codex pour poser des questions sur tes onglets.')
       await sidebar.getByTestId('ai-settings-btn').click()
@@ -149,23 +149,16 @@ test('AI sidebar streams answers through the ChatGPT subscription with explicit 
       await expect(sidebar.getByTestId('ai-provider-codex')).toHaveAttribute('aria-checked', 'true')
       await expect(sidebar.getByTestId('ai-provider-codex')).toContainText('ChatGPT / Codex')
       await expect(sidebar.getByTestId('ai-provider-codex')).toBeEnabled()
-      await expect(sidebar.getByTestId('ai-provider-gemini')).toBeEnabled()
-      await expect(sidebar.getByTestId('ai-provider-gemini')).toContainText('Google Gemini')
-      for (const [id, name] of [['anthropic', 'Claude'], ['openai', 'OpenAI API'], ['deepseek', 'DeepSeek'], ['mistral', 'Mistral'], ['openrouter', 'OpenRouter'], ['ollama', 'Ollama'], ['custom', 'Personnalisé']]) {
+      for (const [id, name] of [['gemini', 'Google Gemini'], ['anthropic', 'Claude'], ['openai', 'OpenAI API'], ['deepseek', 'DeepSeek'], ['mistral', 'Mistral'], ['openrouter', 'OpenRouter'], ['ollama', 'Ollama'], ['custom', 'Personnalisé']]) {
         const row = sidebar.getByTestId('ai-provider-' + id)
         await expect(row).toBeDisabled()
         await expect(row).toHaveAttribute('aria-disabled', 'true')
         await expect(row).toContainText(name)
         await expect(row).toContainText('Bientôt')
       }
-      await expect(list.getByTestId('ai-provider-soon')).toHaveCount(7)
-      // No API key for a subscription; Gemini CLI is not installed in the tests.
+      await expect(list.getByTestId('ai-provider-soon')).toHaveCount(8)
+      // No API key for a subscription.
       await expect(sidebar.getByTestId('ai-apikey-input')).toHaveCount(0)
-      await sidebar.getByTestId('ai-provider-gemini').click()
-      await expect(sidebar.getByTestId('ai-provider-gemini')).toHaveAttribute('aria-checked', 'true')
-      await expect(sidebar.getByTestId('ai-install-command')).toHaveText('npm install -g @google/gemini-cli')
-      await sidebar.getByTestId('ai-provider-codex').click()
-      await expect(sidebar.getByTestId('ai-provider-codex')).toHaveAttribute('aria-checked', 'true')
     })
 
     await test.step('signing in with ChatGPT opens its page in a tab, then the sidebar shows the account', async () => {

@@ -99,10 +99,11 @@ All three checks must pass before you finish.
   `tool-surface` on their root, which makes them follow Zak's light / dark theme even in the
   overlay view (other popovers stay light there). Their French texts say « tu ».
 - Native right-hand AI sidebar (`src/main/ai/`, `src/shared/ai.ts`, `src/renderer/src/components/ai/`,
-  `Cmd/Ctrl+Shift+A` or toolbar button). Active providers use the user's own subscription, no API
-  key: ChatGPT / Codex (default; a warm `codex app-server` over stdio JSON-RPC, ephemeral read-only
+  `Cmd/Ctrl+Shift+A` or toolbar button). Subscription providers use the user's own account, no API
+  key: ChatGPT / Codex (the only one available; a warm `codex app-server` over stdio JSON-RPC, ephemeral read-only
   threads, ChatGPT sign-in opened in a Zak tab, killed on quit) and Google Gemini (Gemini CLI,
-  `stream-json`, prompt on stdin, Google sign-in in Terminal on macOS via a `.command` script). Both
+  `stream-json`, prompt on stdin, Google sign-in in Terminal on macOS via a `.command` script; « Bientôt » since Google ended it for
+  personal accounts on June 18th 2026, its adapter kept). Both
   are text-only: no tool, hook or MCP server (`CODEX_LOCKDOWN_ARGS`, the user's MCP servers disabled
   per thread, `approvalPolicy: 'on-request'` with every request refused; Gemini's lock-down
   `.gemini/settings.json`), run in the empty `0700` `<userData>/ai-sandbox`, and a turn that starts
