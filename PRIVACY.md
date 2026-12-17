@@ -103,8 +103,8 @@ from one day to the next. Our web server also keeps an access log, with shortene
   preview and its views from our servers, and the link stops working. The file on your computer stays.
 - **Signing out** doesn't delete anything on our servers: your account keeps its videos, and their
   links keep working.
-- **Deleting your account**: Zak has no button for it yet. Stop sharing your videos, then ask us
-  (see [Questions](#questions)), and we'll delete the account and its e-mail address. You can ask
+- **Deleting your account**: Zak has no button for it yet. Stop sharing your videos, then write to
+  [team@hellozak.com](mailto:team@hellozak.com), and we'll delete the account and its e-mail address. You can ask
   the same way for a copy of what we keep about you, or to correct it.
 
 ## AI agents (MCP)
@@ -122,7 +122,8 @@ policies are their own.
 
 ## Questions
 
-Open an issue on [GitHub](https://github.com/guillaumevergano/zak/issues). Issues are public: if
-it's about your account, don't write your e-mail address there, just ask to be contacted and we'll
-find a private way to continue. To report a security
+Write to [team@hellozak.com](mailto:team@hellozak.com), in particular about your account or your
+personal data (write from the address of your account, so we know it's yours). For anything else,
+you can also open an issue on [GitHub](https://github.com/guillaumevergano/zak/issues), which is
+public. To report a security
 problem privately, see [SECURITY.md](SECURITY.md).
