@@ -63,6 +63,15 @@ test('Aide → « Nouveautés de Zak » shows the notes of the installed version
   await expect(previous.getByText('Long ago.')).toBeVisible()
 })
 
+test('updating from a version that did not record itself opens the notes too', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-update-notes-old-'))
+  writeFileSync(join(profile, 'config.json'), JSON.stringify({ onboarded: true }))
+  ;({ app } = await launch('update-notes-old', profile, releasesEnv))
+  const page = await pageAt(app, 'zak://updates')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Bienvenue dans Zak ${version}`)
+  await expect.poll(() => JSON.parse(readFileSync(join(profile, 'config.json'), 'utf8')).lastSeenVersion).toBe(version)
+})
+
 test('an update opens the release notes once, then not again', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'zak-e2e-update-notes-'))
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ onboarded: true, lastSeenVersion: '0.3.1' }))

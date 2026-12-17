@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, webContents, type Session, type WebContents } from 'electron'
+import { app, net, webContents, type Session, type WebContents } from 'electron'
 import type { ElectronBlocker } from '@ghostery/adblocker-electron'
 import { parse } from 'tldts-experimental'
 
@@ -92,7 +92,9 @@ function logFilterError(err: unknown): void {
 
 async function downloadBlocker(engine: typeof ElectronBlocker, lists: string[], path: string): Promise<void> {
   const blocker = await engine.fromLists(async (url) => {
-    const response = await fetch(url)
+    // Chromium's network, not Node's fetch: at startup, with these large lists, Node's could throw
+    // outside any promise (undici's « assert(!this.paused) »), and the error box froze Zak.
+    const response = await net.fetch(url, { credentials: 'omit' })
     if (!response.ok) throw new Error(`Filter download returned HTTP ${response.status}: ${url}`)
     return response
   }, lists, { loadCosmeticFilters: true })

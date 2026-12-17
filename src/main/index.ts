@@ -866,7 +866,7 @@ app.whenReady().then(async () => {
   // Saving the version right away ensures it never opens twice; fresh installs just seed it.
   const currentVersion = app.getVersion()
   const lastSeenVersion = settings.getLastSeenVersion()
-  const showPostUpdate = shouldShowPostUpdateNotes(currentVersion, lastSeenVersion)
+  const showPostUpdate = shouldShowPostUpdateNotes(currentVersion, lastSeenVersion, settings.isOnboarded() || restored.length > 0)
   if (showPostUpdate || lastSeenVersion !== currentVersion) settings.setLastSeenVersion(currentVersion)
   const postUpdateUrl = showPostUpdate ? `${UPDATES_PAGE_URL}?updated=1` : null
   if (restored.length > 0) {

@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   app: { getPath: vi.fn(), on: vi.fn() },
+  net: { fetch: vi.fn() },
   webContents: { getAllWebContents: () => [] },
   engine: { deserialize: vi.fn(), fromLists: vi.fn() }
 }))
-vi.mock('electron', () => ({ app: mocks.app, webContents: mocks.webContents }))
+vi.mock('electron', () => ({ app: mocks.app, net: mocks.net, webContents: mocks.webContents }))
 vi.mock('@ghostery/adblocker-electron', () => ({ ElectronBlocker: mocks.engine, adsAndTrackingLists: [] }))
 
 function session() {
@@ -73,6 +74,16 @@ describe('ad blocker startup', () => {
     privateWindow.hooks.onHeadersReceived.mock.lastCall![1](allowed, callback)
     expect(fresh.onBeforeRequest).toHaveBeenCalledExactlyOnceWith(allowed, callback)
     expect(fresh.onHeadersReceived).toHaveBeenCalledExactlyOnceWith(allowed, callback)
+  })
+
+  it('downloads the lists through Chromium, without cookies', async () => {
+    mocks.engine.fromLists.mockResolvedValue(engine('fresh'))
+    mocks.net.fetch.mockResolvedValue(new Response('||ads.test^'))
+    const { enableAdBlocker } = await import('../../src/main/adblock/AdBlocker')
+    await enableAdBlocker(session().value)
+    const download = mocks.engine.fromLists.mock.lastCall![0] as (url: string) => Promise<Response>
+    expect(await (await download('https://lists.test/a.txt')).text()).toBe('||ads.test^')
+    expect(mocks.net.fetch).toHaveBeenCalledExactlyOnceWith('https://lists.test/a.txt', { credentials: 'omit' })
   })
 
   it('serves a stale cache while refreshing it and switches both hooks to the new engine', async () => {
