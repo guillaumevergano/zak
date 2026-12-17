@@ -1,12 +1,18 @@
 # Privacy
 
-Zak is a browser that stays on your computer. It has no account, no analytics and no telemetry:
-we (the Zak authors) receive nothing about you or how you use it.
+Zak is a browser that stays on your computer. It has no analytics and no telemetry, and you can
+browse without an account: we (the Zak authors) don't learn what you visit or how you use Zak.
+
+One feature needs a **Zak account**: recording your screen, and sharing those videos by a link. We
+then keep your e-mail address and the videos you choose to share. See [Zak account and shared
+videos](#zak-account-and-shared-videos).
+
+*Last updated: December 17, 2026.*
 
 ## What stays on your computer
 
-Everything Zak keeps is stored in its profile folder (`~/Library/Application Support/Zak` on
-macOS, `%APPDATA%\Zak` on Windows) and never leaves it:
+Zak keeps its data in its profile folder (`~/Library/Application Support/Zak` on macOS,
+`%APPDATA%\Zak` on Windows). We never receive:
 
 - your history, download list, favorites, open tabs and settings;
 - cookies, site data and cache, as in any browser;
@@ -30,6 +36,7 @@ your history, the pages you visit or any identifier of yours.
 | Ad and tracker filter lists (EasyList, EasyPrivacy, uBlock Origin lists) | GitHub (`raw.githubusercontent.com`, Ghostery's mirror) | first launch, then from a local cache |
 | Phishing and malware lists (OpenPhish, PhishTank, URLhaus, via the malware-filter project) | GitLab Pages (`malware-filter.gitlab.io`), Cloudflare Pages as a fallback | every 12 hours |
 | Chrome extensions you install, and their updates | Google (Chrome Web Store) | when you install one, then periodically |
+| "On this day" and "Did you know?" on the new tab page | Wikipedia (Wikimedia) | only if you choose them in Settings; no cookies are sent |
 
 **Dangerous sites are checked on your computer.** Unlike Google Safe Browsing, Zak downloads the
 whole lists and compares addresses locally: the pages you visit are never sent to anyone. You can
@@ -46,14 +53,9 @@ turn this protection off in Settings → Security.
   the Extensions page.
 - **Screenshots** (File → Take a screenshot…) never leave your computer: the image is copied to
   the clipboard and saved in your downloads folder.
-- **Screen recordings** stay on your computer: the video is saved in your downloads folder and
-  listed on the Recordings page. Only when you click **Share a link** is that video (and its first
-  picture, as a preview) uploaded to Zak's storage (Cloudflare R2), to be watched at
-  `hellozak.com/v/…` by anyone who has the link. To keep count of your free shared videos, Zak
-  makes a random key on your computer (no account, no e-mail); hellozak.com only keeps its
-  fingerprint. Views are counted without cookies: one per viewer, per video and per day, from a
-  daily-salted hash of the viewer's masked address and browser. **Stop sharing** (or removing the
-  video from the list) deletes it from hellozak.com.
+- **Screen recordings** are saved in your downloads folder and listed on the Recordings page.
+  Recording needs a Zak account, but the video itself stays on your computer until you click
+  **Share a link**: see the next section.
 - **Colors** (eyedropper, brand kits) never leave your computer; a brand kit keeps the logo and
   icon fetched from the site itself.
 - **AI assistant** (the panel on the right): nothing is sent until you ask a question. Your question,
@@ -62,6 +64,48 @@ turn this protection off in Settings → Security.
   (Gemini) in Zak 0.4.0 and 0.4.1. Their privacy policies apply. The page you're on is attached by default, except in
   private windows; one click in the panel leaves it out. Conversations are kept in your profile folder, and you
   can delete them in the panel; those of private windows stay in memory only.
+
+## Zak account and shared videos
+
+You need a Zak account to record your screen and to share a video. Nothing else in Zak asks for one.
+
+**Your account.** There is no password: you type your e-mail address and we send it a 6-digit code.
+On our server we keep:
+
+- your e-mail address, from the moment you ask for a code;
+- your plan (free or premium), and when you created the account and last signed in;
+- which copies of Zak are signed in. Each makes a random key on your computer; we only keep its
+  fingerprint (a hash), not the key;
+- to limit abuse, a hash of the shortened IP address a copy of Zak first signed in from, and that
+  codes were asked from.
+
+We use the address to sign you in and to find your shared videos on your other computers. We don't
+sell it. The code is sent by [Postmark](https://postmarkapp.com/privacy-policy), our e-mail provider,
+which therefore handles your address and that message.
+
+Your computer also keeps your e-mail address and plan in the profile folder, so that recording works
+offline; signing out removes them. Zak contacts hellozak.com, with this computer's key, when you sign
+in or out, start a recording while signed out, open the list of your recordings (to read your limits
+and view counts), and share or stop sharing a video.
+
+**Videos you share.** When you click **Share a link**, Zak uploads that video and its first picture
+(the preview) to our storage, at Cloudflare (R2). We also keep its title (the file's name), length,
+size and date. **Anyone who has the link can watch it**, at `hellozak.com/v/…`, without an account:
+only share what you are happy for them to see.
+
+**People who watch.** We count views without cookies: one per viewer, per video and per day. A
+viewer is a hash of their shortened IP address, their browser and the day, so it can't be followed
+from one day to the next. Our web server also keeps an access log, with shortened IP addresses.
+
+**Deleting.**
+
+- **Stop sharing** (or removing the video from your list of recordings) deletes the video, its
+  preview and its views from our servers, and the link stops working. The file on your computer stays.
+- **Signing out** doesn't delete anything on our servers: your account keeps its videos, and their
+  links keep working.
+- **Deleting your account**: Zak has no button for it yet. Stop sharing your videos, then ask us
+  (see [Questions](#questions)), and we'll delete the account and its e-mail address. You can ask
+  the same way for a copy of what we keep about you, or to correct it.
 
 ## AI agents (MCP)
 
@@ -78,5 +122,7 @@ policies are their own.
 
 ## Questions
 
-Open an issue on [GitHub](https://github.com/guillaumevergano/zak/issues). To report a security
+Open an issue on [GitHub](https://github.com/guillaumevergano/zak/issues). Issues are public: if
+it's about your account, don't write your e-mail address there, just ask to be contacted and we'll
+find a private way to continue. To report a security
 problem privately, see [SECURITY.md](SECURITY.md).
