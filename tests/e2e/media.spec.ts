@@ -71,6 +71,15 @@ for (const detached of [false, true]) {
       await card.getByRole('button', { name: 'Réactiver le son' }).click()
       await expect.poll(muted).toBe(false)
 
+      // Closed: paused and gone, until the tab plays again.
+      await card.getByRole('button', { name: 'Fermer le lecteur' }).click()
+      await expect(card).toHaveCount(0)
+      await expect.poll(() => inPage(app, 'player.paused')).toBe(true)
+      await chrome.waitForTimeout(4000)
+      await expect(card).toHaveCount(0)
+      await inPage(app, 'player.play().then(() => 0)')
+      await expect(card.getByTestId('media-title')).toHaveText('Ma chanson', { timeout: 10_000 })
+
       // From another tab: still there, and a click on it comes back to the tab.
       await chrome.getByTestId('new-tab').click()
       await expect(chrome.getByTestId('tab')).toHaveCount(2)

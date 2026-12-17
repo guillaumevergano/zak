@@ -17,4 +17,4 @@ export interface MediaState {
   muted: boolean
 }
 
-export type MediaAction = 'play' | 'pause' | 'previoustrack' | 'nexttrack' | 'mute' | 'unmute' | 'show'
+export type MediaAction = 'play' | 'pause' | 'previoustrack' | 'nexttrack' | 'mute' | 'unmute' | 'show' | 'dismiss'

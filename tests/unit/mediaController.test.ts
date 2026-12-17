@@ -54,6 +54,44 @@ describe('media polling', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('closes the card: pauses, stays hidden while the sound fades, comes back when the tab plays again', async () => {
+    const { media, windows, handle, contents } = fixture()
+    contents.isCurrentlyAudible.mockReturnValue(true)
+    await media.state(handle)
+    await media.act(handle, 'dismiss')
+    expect(contents.executeJavaScript.mock.calls.some(([script]) => script.includes('"pause"'))).toBe(true)
+    expect(windows.send).toHaveBeenLastCalledWith(handle, 'media:state', null)
+
+    // Electron still reports the sound for a moment after the pause.
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(windows.send).toHaveBeenLastCalledWith(handle, 'media:state', null)
+    contents.isCurrentlyAudible.mockReturnValue(false)
+    contents.executeJavaScript.mockResolvedValue({ media: true, playing: false })
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(await media.state(handle)).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+
+    contents.isCurrentlyAudible.mockReturnValue(true)
+    contents.executeJavaScript.mockResolvedValue({ media: true, playing: true })
+    windows.emit('tabs-changed', handle)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(windows.send).toHaveBeenLastCalledWith(handle, 'media:state', expect.objectContaining({ playing: true }))
+  })
+
+  it('closes the card of a paused player without touching the page', async () => {
+    const { media, windows, handle, contents } = fixture()
+    contents.isCurrentlyAudible.mockReturnValue(true)
+    await media.state(handle)
+    contents.isCurrentlyAudible.mockReturnValue(false)
+    contents.executeJavaScript.mockResolvedValue({ media: true, playing: false })
+    await media.state(handle)
+    contents.executeJavaScript.mockClear()
+    await media.act(handle, 'dismiss')
+    expect(contents.executeJavaScript).not.toHaveBeenCalled()
+    expect(windows.send).toHaveBeenLastCalledWith(handle, 'media:state', null)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('does not retain a closed window when a media read finishes after closing', async () => {
     const { media, windows, handle, contents } = fixture()
     contents.isCurrentlyAudible.mockReturnValue(true)
