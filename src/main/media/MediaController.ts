@@ -22,13 +22,15 @@ const safeImage = (url: string | null): string | null => (url && /^(https:|data:
 /**
  * Media controls at the bottom of the sidebar (CLAUDE.md §6.2): the tab of the window that plays
  * (the last one that started making sound), its title, cover art and ⏮ ⏯ ⏭ and volume. A paused
- * player stays there until its page has no media left or the tab closes.
+ * player stays there until its page has no media left, the tab closes, or the user closes the card.
  */
 export class MediaController {
   /** Per window: the tab shown, and what was last sent (to send only changes). */
   private readonly shown = new Map<BrowserWindowHandle, { state: MediaState; sent: string }>()
   /** When each tab started making sound (the last one wins). */
   private readonly audibleSince = new Map<number, number>()
+  /** Tabs whose card was closed and whose sound hasn't stopped yet: hidden until they play anew. */
+  private readonly dismissed = new Set<number>()
   private readonly closing = new WeakSet<BrowserWindowHandle>()
   private readonly polls = new WeakMap<BrowserWindowHandle, {
     result: Promise<MediaState | null>
@@ -58,10 +60,21 @@ export class MediaController {
     const tabId = this.shown.get(handle)?.state.tabId
     const wc = tabId !== undefined ? handle.tabs.get(tabId) : undefined
     if (!wc || wc.isDestroyed() || tabId === undefined) return
+    if (action === 'dismiss') return this.dismiss(handle, wc)
     if (action === 'show') handle.tabs.activate(tabId)
     else if (action === 'mute' || action === 'unmute') wc.setAudioMuted(action === 'mute')
     // A user gesture: play() is allowed, and the site's handler runs as if a media key was pressed.
     else await wc.executeJavaScript(actionScript(action), true).catch(() => false)
+    await this.poll(handle)
+  }
+
+  /** « Fermer le lecteur »: pauses, and hides the card until this tab plays again. */
+  private async dismiss(handle: BrowserWindowHandle, wc: WebContents): Promise<void> {
+    const playing = this.shown.get(handle)?.state.playing === true
+    this.dismissed.add(wc.id)
+    this.shown.delete(handle)
+    this.windows.send(handle, 'media:state', null)
+    if (playing) await wc.executeJavaScript(actionScript('pause'), true).catch(() => false)
     await this.poll(handle)
   }
 
@@ -82,7 +95,10 @@ export class MediaController {
     if (this.audibleSince.size === 0) return
     const handles = this.windows.all().filter((handle) => this.isLive(handle))
     for (const id of this.audibleSince.keys()) {
-      if (!handles.some((handle) => handle.tabs.get(id)?.isDestroyed() === false)) this.audibleSince.delete(id)
+      if (!handles.some((handle) => handle.tabs.get(id)?.isDestroyed() === false)) {
+        this.audibleSince.delete(id)
+        this.dismissed.delete(id)
+      }
     }
   }
 
@@ -122,9 +138,12 @@ export class MediaController {
     for (const wc of pages) {
       if (wc.isCurrentlyAudible()) {
         if (!this.audibleSince.has(wc.id)) this.audibleSince.set(wc.id, now)
-      } else this.audibleSince.delete(wc.id)
+      } else {
+        this.audibleSince.delete(wc.id)
+        this.dismissed.delete(wc.id)
+      }
     }
-    const audible = pages.filter((wc) => this.audibleSince.has(wc.id)).sort((a, b) => this.audibleSince.get(b.id)! - this.audibleSince.get(a.id)!)
+    const audible = pages.filter((wc) => this.audibleSince.has(wc.id) && !this.dismissed.has(wc.id)).sort((a, b) => this.audibleSince.get(b.id)! - this.audibleSince.get(a.id)!)
     const previous = this.shown.get(handle)
     const candidates = [...audible, ...pages.filter((wc) => wc.id === previous?.state.tabId && !this.audibleSince.has(wc.id))]
     this.updateTimer()
@@ -132,6 +151,8 @@ export class MediaController {
     let state: MediaState | null = null
     for (const wc of candidates) {
       state = await this.read(handle, wc)
+      // Closed while it was being read.
+      if (this.dismissed.has(wc.id)) state = null
       if (state) break
     }
     if (!this.isLive(handle)) return null

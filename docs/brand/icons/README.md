@@ -21,6 +21,7 @@ Version du 1er décembre 2026. Cinq icônes de la piste « Signature Zak », red
 | Traduction | `svg/zak-traduction.svg` | `zak-icon-traduction` |
 | Couleurs | `svg/zak-couleurs.svg` | `zak-icon-couleurs` |
 | Cookies | `svg/zak-cookies.svg` | `zak-icon-cookies` |
+| Assistant IA (robot, 17 décembre 2026) | `svg/zak-ia.svg` | aucun (SVG seul) |
 
 ## Couleurs pilotées par le thème
 

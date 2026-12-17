@@ -3,7 +3,7 @@ import type { WidevineStatus } from '@shared/types'
 import { t } from '@shared/i18n'
 import { selectActiveTab, useBrowserStore } from '../store/useBrowserStore'
 import { useAiStore } from '../store/useAiStore'
-import { ToolIcon } from '../tools/icons'
+import { SignatureIcon } from '../tools/signature'
 import { isPrivateWindow } from '../lib/env'
 import { BackIcon, ForwardIcon, ReloadIcon, StopIcon } from './Icons'
 import { DownloadsButton } from './DownloadsButton'
@@ -76,7 +76,7 @@ export function Toolbar({ widevine }: { widevine: WidevineStatus | null }): JSX.
           onClick={() => void useAiStore.getState().toggle()}
           className={'grid size-[34px] shrink-0 place-items-center rounded-[10px] transition-colors ' + (aiOpen ? 'bg-iris-bg text-iris-text' : 'text-cream-ink hover:bg-raised')}
         >
-          <ToolIcon name="sparkles" size={18} />
+          <SignatureIcon tool="ai" size={22} />
         </button>
       </div>
       {tab?.loading && (
