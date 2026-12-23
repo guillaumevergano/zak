@@ -84,7 +84,7 @@ est à tenir à jour avec ce registre.
 ## Limites connues
 
 - **Passkeys / WebAuthn** : pas d'interface WebAuthn ni d'accès aux passkeys du trousseau iCloud dans Electron
-  (2FA Google par passkey bloquée ; Dashlane interroge aussi `webauthnIsUserVerifyingPlatformAuthenticatorAvailable`).
+  (demande refusée tout de suite par Zak, voir `docs/PASSKEYS.md` ; Dashlane interroge aussi `webauthnIsUserVerifyingPlatformAuthenticatorAvailable`).
 - **Permissions inconnues d'Electron** pour Dashlane : `privacy`, `downloads` (et `contextMenus` / `cookies`,
   couvertes par la lib). Sans effet constaté pour l'instant.
 - `chrome.commands` non supporté.
