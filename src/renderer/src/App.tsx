@@ -8,12 +8,13 @@ import {
   useSensors,
   type DragEndEvent,
   type DragMoveEvent,
+  type DragOverEvent,
   type DragStartEvent
 } from '@dnd-kit/core'
 import type { FavoriteInfo, WidevineStatus } from '@shared/types'
 import { useBrowserStore } from './store/useBrowserStore'
 import { useAiStore } from './store/useAiStore'
-import { collisionDetection, NEW_ROW, parseDndId, ROOT_ZONE, type DndKind } from './lib/dnd'
+import { collisionDetection, NEW_ROW, overMergeZone, parseDndId, ROOT_ZONE, type DndKind } from './lib/dnd'
 import { rectOf } from './lib/favorites'
 import { Sidebar, TileIcon } from './components/Sidebar'
 import { TabGhost, TabStrip, TitleBar } from './components/TabStrip'
@@ -176,29 +177,26 @@ function openEditor({ kind, id }: { kind: 'favorite' | 'folder'; id: string }): 
 }
 
 /**
- * The tab a dragged tab would join in a split view: the pointer is over the middle of a tab that
- * isn't pinned nor already in a split view (across the strip, or down the sidebar's list). Over its
- * edges, the drag reorders as usual. While over the middle the list stays still, so the target
- * doesn't slide away from the pointer.
+ * The tab a dragged tab would join in a split view: the one under the pointer, unless it is pinned,
+ * already in a split view, or nearly passed (then the drag reorders, see overMergeZone).
  */
-function mergeCandidate({ active, over, delta, activatorEvent }: DragMoveEvent): number | null {
+function mergeCandidate(event: DragMoveEvent | DragOverEvent): number | null {
+  const { active, over } = event
   const from = parseDndId(active.id)
   const to = over ? parseDndId(over.id) : null
-  if (!over || from.kind !== 'tab' || to?.kind !== 'tab' || !(activatorEvent instanceof PointerEvent)) return null
-  const { tabs, splits, sidebar } = useBrowserStore.getState()
+  const pointer = pointerOf(event)
+  if (!over || from.kind !== 'tab' || to?.kind !== 'tab' || !pointer) return null
+  const { tabs, splits, sidebar, mergeTarget } = useBrowserStore.getState()
   const dragged = tabs.find((t) => t.id === Number(from.id))
   const target = tabs.find((t) => t.id === Number(to.id))
   if (!dragged || !target || dragged.id === target.id || dragged.pinned || target.pinned) return null
   if (splits.some((s) => s.tabs.includes(target.id))) return null
-  const x = activatorEvent.clientX + delta.x
-  const y = activatorEvent.clientY + delta.y
-  const r = over.rect
-  if (sidebar?.layout.tabs === 'sidebar') {
-    const down = (y - r.top) / r.height
-    return x >= r.left - 6 && x <= r.left + r.width + 6 && down > 0.25 && down < 0.75 ? target.id : null
+  const zone = {
+    vertical: sidebar?.layout.tabs === 'sidebar',
+    fromBefore: tabs.indexOf(dragged) < tabs.indexOf(target),
+    merging: mergeTarget === target.id
   }
-  const across = (x - r.left) / r.width
-  return y >= r.top - 6 && y <= r.top + r.height + 6 && across > 0.2 && across < 0.8 ? target.id : null
+  return overMergeZone(pointer, over.rect, zone) ? target.id : null
 }
 
 /** Where the pointer is during a drag: in the window, and on the screen. */
@@ -241,10 +239,10 @@ function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
 
   const onDragStart = ({ active }: DragStartEvent): void => setDragging(parseDndId(active.id))
 
-  // Over the middle of another tab: the strip stops reordering and the target lights up; dropping
-  // then shows both tabs side by side.
+  // Over another tab: it stays in place and lights up; dropping then shows both side by side.
+  // Past two thirds of it, it makes way and the drop reorders.
   const [detaching, setDetaching] = useState(false)
-  const onDragMove = (event: DragMoveEvent): void => {
+  const onDragMove = (event: DragMoveEvent | DragOverEvent): void => {
     const merge = mergeCandidate(event)
     setMergeTarget(merge)
     const pointer = pointerOf(event)
@@ -340,6 +338,8 @@ function DragAndDrop({ children }: { children: React.ReactNode }): JSX.Element {
       collisionDetection={collisionDetection}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
+      // Moves are told with the previous target: without this, a quick drop would act on that one.
+      onDragOver={onDragMove}
       onDragEnd={onDragEnd}
       onDragCancel={() => {
         setDragging(null)

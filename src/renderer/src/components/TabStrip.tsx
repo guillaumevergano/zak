@@ -1,10 +1,10 @@
-import { horizontalListSortingStrategy, SortableContext, useSortable, type SortingStrategy } from '@dnd-kit/sortable'
+import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { rectOf } from '../lib/favorites'
 import { CSS } from '@dnd-kit/utilities'
 import { Fragment, useEffect, useState } from 'react'
 import type { TabGroupColor, TabGroupInfo, TabInfo, TabSplitInfo } from '@shared/types'
 import { useBrowserStore } from '../store/useBrowserStore'
-import { dndId } from '../lib/dnd'
+import { dndId, holdTarget } from '../lib/dnd'
 import { BroomIcon, ChevronIcon, CloseIcon, GlobeIcon, PlusIcon, SparkleIcon, SpeakerIcon, SplitIcon } from './Icons'
 import { isPrivateWindow } from '../lib/env'
 import { t } from '@shared/i18n'
@@ -12,8 +12,8 @@ import { t } from '@shared/i18n'
 const api = window.zak
 const isMac = navigator.userAgent.includes('Mac')
 
-/** While a dragged tab is held over another one (to show them side by side), the strip stays still. */
-const stayStill: SortingStrategy = () => null
+/** While a dragged tab is held over another one (to show them side by side), that one stays still. */
+const holdStrategy = holdTarget(horizontalListSortingStrategy)
 
 /**
  * Top tab strip (CLAUDE.md §6.1, §7) on the plum frame: traffic lights, pinned tabs as icons,
@@ -42,7 +42,7 @@ export function TabStrip(): JSX.Element {
         </SortableContext>
       )}
       <CloseAllButton closable={regular.filter((t) => t.id !== activeId).length} />
-      <SortableContext items={regular.map((t) => dndId('tab', t.id))} strategy={merging ? stayStill : horizontalListSortingStrategy}>
+      <SortableContext items={regular.map((t) => dndId('tab', t.id))} strategy={merging ? holdStrategy : horizontalListSortingStrategy}>
         {/* px-2.5: room for the active tab's 10 px feet, which the scrolling list would clip at its ends
             (first and last tab); -mx-1 keeps the tabs where they were. */}
         <div role="tablist" aria-label={t('Onglets')} className="no-scrollbar -mx-1 flex min-w-0 items-end gap-1.5 overflow-x-auto px-2.5">
@@ -462,7 +462,12 @@ function MaskIcon(): JSX.Element {
 /** What follows the pointer while a tab is dragged (DragOverlay in App). */
 export function TabGhost({ tab, merging, detaching = false }: { tab: TabInfo; merging: boolean; detaching?: boolean }): JSX.Element {
   return (
-    <div className="flex h-9 w-[210px] items-center gap-2 rounded-xl bg-cream pr-2 pl-3 font-semibold text-cream-ink shadow-[0_8px_24px_rgb(0_0_0/0.35)]">
+    <div
+      // Lowered while merging, so the target's outline shows above it.
+      className={`flex h-9 w-[210px] items-center gap-2 rounded-xl bg-cream pr-2 pl-3 font-semibold text-cream-ink shadow-[0_8px_24px_rgb(0_0_0/0.35)] transition-transform duration-150 ${
+        merging ? 'translate-y-4' : ''
+      }`}
+    >
       <Favicon tab={tab} />
       <span className="min-w-0 flex-1 truncate">{merging ? t('Côte à côte') : detaching ? t('Nouvelle fenêtre') : tab.title}</span>
       {merging && (

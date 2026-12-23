@@ -60,8 +60,8 @@ test('two tabs can be shown side by side, by drag & drop or the tab menu, and co
   await expect.poll(() => activeTabTitle(chrome)).toBe('Page /b')
   await expect.poll(async () => (await visiblePages(app)).length).toBe(1)
 
-  // Drag tab b over the middle of tab a (crossing its edge first, like a hand would), then drop:
-  // one pill, two pages.
+  // Drag tab b over tab a, then drop: one pill, two pages. From its near edge on, a stays in place
+  // and lights up; nearly passed, it makes way (reorder); back over it, it lights up again.
   const tabs = chrome.getByTestId('tab')
   const a = (await tabs.nth(0).boundingBox())!
   const b = (await tabs.nth(1).boundingBox())!
@@ -69,10 +69,13 @@ test('two tabs can be shown side by side, by drag & drop or the tab menu, and co
   await chrome.mouse.down()
   await chrome.mouse.move(b.x + b.width / 2 - 10, b.y + b.height / 2, { steps: 4 })
   await chrome.mouse.move(a.x + a.width - 10, a.y + a.height / 2, { steps: 8 })
-  await expect(chrome.locator('[data-merge-target]')).toHaveCount(0) // its edge: reorder
+  await expect(chrome.locator('[data-merge-target]')).toHaveCount(1)
+  await chrome.mouse.move(a.x + 12, a.y + a.height / 2, { steps: 8 })
+  await expect(chrome.locator('[data-merge-target]')).toHaveCount(0)
+  await expect.poll(async () => Math.round((await tabs.nth(0).boundingBox())!.x)).toBeGreaterThan(Math.round(a.x) + 50)
   await chrome.mouse.move(a.x + a.width / 2, a.y + a.height / 2, { steps: 8 })
   await expect(chrome.locator('[data-merge-target]')).toHaveCount(1)
-  // The strip stays still: tab a is still under the pointer.
+  // Tab a is back in its place, under the pointer.
   await expect.poll(async () => Math.round((await chrome.locator('[data-merge-target]').boundingBox())!.x)).toBe(Math.round(a.x))
   await chrome.mouse.up()
   await expect(chrome.getByTestId('split-tab')).toHaveCount(1)
