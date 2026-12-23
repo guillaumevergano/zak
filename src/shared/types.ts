@@ -199,6 +199,8 @@ export type FramedOverlayRequest =
   | { kind: 'permission'; frame: Rect; requestId: number; origin: string; permission: PermissionKind }
   /** A page (or a proxy) asks for a user name and a password (HTTP Basic / Digest). */
   | { kind: 'http-auth'; frame: Rect; requestId: number; host: string; realm: string; proxy: boolean; insecure: boolean; retry: string | null }
+  /** A site asks for a passkey, which Zak can't give: refused, or `waiting` for a USB security key. Doesn't take the focus. */
+  | { kind: 'passkey'; frame: Rect; requestId: number; host: string; waiting: boolean }
   | { kind: 'save-password'; frame: Rect; promptId: number; origin: string; username: string; update: boolean }
   /** A selection's translation (CLAUDE.md §6.8), under it; `error`: the translation of an edited text failed. */
   | { kind: 'translation'; frame: Rect; tabId: TabId; text: string; target: string; error?: boolean }

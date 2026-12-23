@@ -121,6 +121,9 @@ All three checks must pass before you finish.
   history, merges with GitHub Releases, opens `zak://updates/?updated=1` automatically once per
   newly installed version (`lastSeenVersion`, excluded from session restore), and renders structured
   non-HTML Markdown sections.
+- Passkey requests (`src/main/auth/Passkeys.ts`, `docs/PASSKEYS.md`): Electron never settles them on
+  macOS, so a main-world script refuses those only Touch ID or a phone could answer and lets those a
+  USB security key could answer wait, with a notice that cancels. Not on Windows (Windows Hello).
 - Performance benchmark: `node scripts/bench.mjs` measures hot SQLite paths (`HistoryStore` and
   `FavoritesStore`). Navigation/popup/chrome security guards live in
   `src/main/tabs/navigationGuards.ts`, `src/main/windows/chromeGuards.ts`, and

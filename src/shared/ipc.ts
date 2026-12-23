@@ -171,6 +171,8 @@ export interface InvokeChannels {
   'permission:answer': { args: [requestId: number, granted: boolean | null]; result: void }
   /** The login prompt of a protected page: the user name and password, or null (cancel). */
   'httpAuth:answer': { args: [requestId: number, credentials: { username: string; password: string } | null]; result: void }
+  /** The passkey notice's button: understood, or the waiting request cancelled. */
+  'passkey:answer': { args: [requestId: number]; result: void }
   /** The screen share picker (Overlay `screen-share`): screens, windows and the window's tabs. */
   'screenShare:sources': { args: [requestId: number]; result: ShareSources }
   /** The picker's answer (null: refused). `audio`: share the sound too, when the page asked for it. */
@@ -366,6 +368,7 @@ export const INVOKE_CHANNELS = [
   'find:close',
   'permission:answer',
   'httpAuth:answer',
+  'passkey:answer',
   'screenShare:sources',
   'screenShare:answer',
   'passwords:answer',
