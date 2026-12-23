@@ -190,6 +190,9 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
   /** Zak's « Cookies » tool (tools/CookieTool.ts): answers the cookie banners of each tab; set once by index.ts. */
   static cookies: { attach(wc: WebContents): Promise<void> } | null = null
 
+  /** Passkey requests (auth/Passkeys.ts), in each tab and sign-in popup; set once by index.ts. */
+  static passkeys: { attach(wc: WebContents): Promise<void> } | null = null
+
   constructor(
     private readonly window: BaseWindow,
     private readonly session: Session
@@ -296,6 +299,7 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
         .loadURL('about:blank')
         .catch(() => undefined)
         .then(() => manageIdentity(wc))
+        .then(() => TabManager.passkeys?.attach(wc))
         // Before the page loads: the banner is answered from its first visit.
         .then(() => TabManager.cookies?.attach(wc))
     )
@@ -1093,7 +1097,7 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
    */
   private wirePopup(popup: BrowserWindow): void {
     const pwc = popup.webContents
-    void trackIdentitySetup(manageIdentity(pwc))
+    void trackIdentitySetup(manageIdentity(pwc).then(() => TabManager.passkeys?.attach(pwc)))
     pwc.on('dom-ready', () => void pwc.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {}))
     pwc.on('did-create-window', (next) => this.wirePopup(next))
     installNavigationGuards(pwc, (url, active) => {

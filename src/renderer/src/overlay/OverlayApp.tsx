@@ -7,6 +7,7 @@ import { FindBar } from './FindBar'
 import { PermissionPrompt } from './PermissionPrompt'
 import { SavePasswordPrompt } from './SavePasswordPrompt'
 import { HttpAuthPrompt } from './HttpAuthPrompt'
+import { PasskeyNotice } from './PasskeyNotice'
 import { Launcher } from './Launcher'
 import { SpacesMenu } from './SpacesMenu'
 import { DownloadsPanel } from './DownloadsPanel'
@@ -48,7 +49,7 @@ export function OverlayApp(): JSX.Element {
 
   useEffect(() => {
     // The permission prompt answers Esc itself (dismissed, not hidden: it would come back).
-    const own = ['permission', 'http-auth', 'save-password', 'suggestions', 'translation', 'screenshot', 'screenshot-done', 'record-setup', 'screen-share', 'colors-toast']
+    const own = ['permission', 'http-auth', 'passkey', 'save-password', 'suggestions', 'translation', 'screenshot', 'screenshot-done', 'record-setup', 'screen-share', 'colors-toast']
     if (!request || own.includes(request.kind)) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') close()
@@ -64,6 +65,7 @@ export function OverlayApp(): JSX.Element {
   if (request.kind === 'find') return <FindBar key={serial} request={request} />
   if (request.kind === 'permission') return <PermissionPrompt key={serial} request={request} />
   if (request.kind === 'http-auth') return <HttpAuthPrompt key={serial} request={request} />
+  if (request.kind === 'passkey') return <PasskeyNotice key={serial} request={request} />
   if (request.kind === 'save-password') return <SavePasswordPrompt key={serial} request={request} />
   if (request.kind === 'translation') return <TranslationBubble key={serial} request={request} />
   if (request.kind === 'screenshot') return <ScreenshotPicker key={serial} />

@@ -91,6 +91,7 @@ import { SessionRestore } from './sessions/SessionRestore'
 import { enterQuietMode } from './windows/quietMode'
 import { fetchSiteIcon } from './sidebar/siteIcon'
 import { HttpAuth } from './auth/HttpAuth'
+import { Passkeys } from './auth/Passkeys'
 import { reloadPage, TabManager } from './tabs/TabManager'
 import { twoFingerSwipeEnabled } from './tabs/swipeSetting'
 import { toUrl } from '@shared/url'
@@ -507,6 +508,9 @@ app.whenReady().then(async () => {
   const permissions = new PermissionsHandler(sites, windows)
   const httpAuth = new HttpAuth(windows)
   handle('httpAuth:answer', (_e, requestId, credentials) => httpAuth.answer(requestId, credentials))
+  const passkeys = new Passkeys(windows)
+  TabManager.passkeys = passkeys
+  handle('passkey:answer', (_e, requestId) => passkeys.answer(requestId))
   const screenShare = new ScreenShare(windows, recordTool)
   handle('screenShare:sources', (_e, requestId) => screenShare.sources(requestId))
   handle('screenShare:answer', (_e, requestId, choice) => screenShare.answer(requestId, choice))
