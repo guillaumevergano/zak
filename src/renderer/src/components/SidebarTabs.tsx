@@ -1,21 +1,21 @@
-import { rectSortingStrategy, SortableContext, verticalListSortingStrategy, type SortingStrategy } from '@dnd-kit/sortable'
+import { rectSortingStrategy, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Fragment } from 'react'
 import { t } from '@shared/i18n'
 import { useBrowserStore } from '../store/useBrowserStore'
-import { dndId } from '../lib/dnd'
+import { dndId, holdTarget } from '../lib/dnd'
 import { BroomIcon, PlusIcon } from './Icons'
 import { GroupChip, SplitPill, TabItem } from './TabStrip'
 
 const api = window.zak
 
-/** While a dragged tab is held over another one (to show them side by side), the list stays still. */
-const stayStill: SortingStrategy = () => null
+/** While a dragged tab is held over another one (to show them side by side), that one stays still. */
+const holdStrategy = holdTarget(verticalListSortingStrategy)
 
 /**
  * The tabs in the sidebar, under the folders (CLAUDE.md §6.1, setting « Onglets : dans la barre
  * latérale »): « Onglets » with the broom and « + », the pinned tabs as icons, then one tab per row
  * (groups as a row above their tabs, a split view as one row in two halves). Folded sidebar: icons only.
- * Same drag & drop as the strip: reorder, hold over the middle of a tab for a split view, drop on
+ * Same drag & drop as the strip: reorder, hold over a tab for a split view, drop on
  * the favorites to make a favorite.
  */
 export function SidebarTabs({ collapsed }: { collapsed: boolean }): JSX.Element {
@@ -76,7 +76,7 @@ export function SidebarTabs({ collapsed }: { collapsed: boolean }): JSX.Element 
         </SortableContext>
       )}
 
-      <SortableContext items={regular.map((tab) => dndId('tab', tab.id))} strategy={merging ? stayStill : verticalListSortingStrategy}>
+      <SortableContext items={regular.map((tab) => dndId('tab', tab.id))} strategy={merging ? holdStrategy : verticalListSortingStrategy}>
         <div role="tablist" aria-label={t('Onglets')} aria-orientation="vertical" className="flex flex-col gap-1">
           {regular.map((tab, i) => {
             const group = tab.groupId ? groups.find((g) => g.id === tab.groupId) : undefined
