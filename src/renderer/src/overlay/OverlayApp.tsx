@@ -17,6 +17,7 @@ import { ScreenshotToast } from './ScreenshotToast'
 import { RecordSetup } from './RecordSetup'
 import { ScreenSharePicker } from './ScreenSharePicker'
 import { ColorsToast } from './ColorsToast'
+import { ResourceToast } from './ResourceToast'
 import { t } from '@shared/i18n'
 
 const api = window.zak
@@ -49,7 +50,7 @@ export function OverlayApp(): JSX.Element {
 
   useEffect(() => {
     // The permission prompt answers Esc itself (dismissed, not hidden: it would come back).
-    const own = ['permission', 'http-auth', 'passkey', 'save-password', 'suggestions', 'translation', 'screenshot', 'screenshot-done', 'record-setup', 'screen-share', 'colors-toast']
+    const own = ['permission', 'http-auth', 'passkey', 'save-password', 'suggestions', 'translation', 'screenshot', 'screenshot-done', 'record-setup', 'screen-share', 'colors-toast', 'resource-toast']
     if (!request || own.includes(request.kind)) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') close()
@@ -72,6 +73,7 @@ export function OverlayApp(): JSX.Element {
   if (request.kind === 'screenshot-done') return <ScreenshotToast key={serial} request={request} />
   if (request.kind === 'record-setup') return <RecordSetup key={serial} />
   if (request.kind === 'screen-share') return <ScreenSharePicker key={serial} request={request} />
+  if (request.kind === 'resource-toast') return <ResourceToast key={serial} request={request} />
   if (request.kind === 'colors-toast') return <ColorsToast key={serial} request={request} />
 
   return (

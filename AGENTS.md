@@ -60,7 +60,8 @@ All three checks must pass before you finish.
   « Autoriser » on `zak://extensions` (sites and permissions shown; what was allowed is kept in
   `approvedExtensions`); a manifest that later asks for more unloads the extension until the user
   answers again. `get_extension_logs` returns load errors and the extension's console. The other MCP
-  tools never give the content of pages, the history, passwords or cookies: keep it that way.
+  tools never give the content of pages (but the copies the user kept in « Ressources »), the
+  history, passwords or cookies: keep it that way.
 - Zak's own tools (CLAUDE.md §6.8, `src/main/tools/`, `src/shared/tools.ts`) are built in, not
   Chrome extensions: each one has its switch under « Outils Zak » in Réglages → Extensions (`zak://settings#extensions`, the panel `ExtensionsPanel.tsx`, also shown alone on `zak://extensions`; their icons are the « Signature Zak » drawings of `tools/signature.tsx`, filled from the theme's color tokens) and its
   settings under `tools` in `config.json`. Switched off, a tool leaves nothing behind (no menu item,
@@ -80,6 +81,12 @@ All three checks must pass before you finish.
   anywhere on the screen (⌘⇧K; Electron has no EyeDropper API, so a picture of each screen is shown
   full screen with a magnifier) and the open site's brand kit (colors, fonts, text styles, buttons,
   logo, read from computed styles), kept in SQLite with history, favorites, folders and comments.
+  « Ressources » (`src/main/tools/ResourceTool.ts`, `resourceScript.ts`, `src/shared/resources.ts`,
+  page `zak://resources`, ⌘⇧S) keeps a page, an X post or a GitHub repo as Markdown with its
+  pictures, tags and a note, in SQLite; a link is read in a hidden window without cookies. Agents
+  read them through MCP (`list_resources`, `read_resource`…); `add_resource` must never make Zak
+  fetch a page. « Créer un lien en ligne » (Zak account, on click only) puts the copy at
+  hellozak.com/r/<id>, never the note nor the tags.
   « Cookies » (`src/main/tools/CookieTool.ts`, `src/main/tools/cookies/content.ts`) answers cookie
   banners by itself in every tab (reject by default, or accept; `tools.cookies.exclude` lists the
   sites left alone) with DuckDuckGo's autoconsent, bundled as one page script

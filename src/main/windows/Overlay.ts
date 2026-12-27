@@ -59,7 +59,7 @@ export class Overlay {
     this.window.contentView.addChildView(view)
     view.setVisible(true)
     // Suggestions keep the focus in the omnibox; a thumbnail or the passkey notice leaves it where it was.
-    if (request.kind !== 'suggestions' && request.kind !== 'screenshot-done' && request.kind !== 'colors-toast' && request.kind !== 'passkey') view.webContents.focus()
+    if (request.kind !== 'suggestions' && request.kind !== 'screenshot-done' && request.kind !== 'colors-toast' && request.kind !== 'resource-toast' && request.kind !== 'passkey') view.webContents.focus()
     view.webContents.send('overlay:show', request)
   }
 
@@ -93,7 +93,7 @@ export class Overlay {
     const room = this.window.getContentBounds().height - 8
     const frame = { ...current.frame, height: Math.min(Math.ceil(height), room - 8) }
     // A thumbnail sits in the page's bottom corner: its bottom edge stays where it is.
-    if (current.kind === 'screenshot-done' || current.kind === 'colors-toast') frame.y = Math.max(8, current.frame.y + current.frame.height - frame.height)
+    if (current.kind === 'screenshot-done' || current.kind === 'colors-toast' || current.kind === 'resource-toast') frame.y = Math.max(8, current.frame.y + current.frame.height - frame.height)
     if (frame.y + frame.height > room) frame.y = Math.max(8, room - frame.height)
     current.frame = frame
     this.layout()

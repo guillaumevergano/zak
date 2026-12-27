@@ -22,6 +22,8 @@ export function buildPageMenu(
     toolItems: Electron.MenuItemConstructorOptions[]
     /** Translating the whole page: part of the translation tool. */
     translatePage: boolean
+    /** Zak's tools for the link (« Enregistrer le lien dans les ressources »). */
+    linkItems: Electron.MenuItemConstructorOptions[]
     /** Zak's tools for the page itself (« Capture d’écran… »), none when they are off. */
     pageItems: Electron.MenuItemConstructorOptions[]
   }
@@ -47,6 +49,7 @@ export function buildPageMenu(
         click: () => addLink(params.linkURL, params.linkText.trim() || params.linkURL)
       })
     }
+    hooks.linkItems.forEach(add)
     separator()
   }
 

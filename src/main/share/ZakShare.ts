@@ -5,6 +5,7 @@ import { request as httpsRequest } from 'node:https'
 import { join } from 'node:path'
 import { net } from 'electron'
 import { t } from '@shared/i18n'
+import type { ResourceKind } from '@shared/resources'
 import type { ShareAccount, ShareQuota } from '@shared/recordings'
 import { getLang } from '@shared/i18n'
 
@@ -168,6 +169,40 @@ export class ZakShare {
     }
   }
 
+  /** A resource's copy online (hellozak.com/r/<id>), its pictures sent like a video, by signed addresses. */
+  async shareResource(
+    resource: { title: string; url: string; kind: ResourceKind; author: string; markdown: string },
+    images: { n: number; mime: string; data: Buffer }[]
+  ): Promise<{ id: string; url: string }> {
+    if (DISABLED) throw new Error(t('Le partage n’est pas disponible.'))
+    let id: string | null = null
+    try {
+      const created = await this.call<{ id: string; url: string; uploads: { n: number; url: string }[] }>('POST', '/api/share/resources', {
+        ...resource,
+        images: images.map(({ n, mime, data }) => ({ n, mime, size: data.length }))
+      })
+      id = created.id
+      for (const { n, url } of created.uploads) {
+        const image = images.find((i) => i.n === n)
+        if (image) await put(url, image.data, image.mime, () => {})
+      }
+      return await this.call<{ id: string; url: string }>('POST', `/api/share/resources/${id}/complete`)
+    } catch (err) {
+      if (id) void this.removeResource(id).catch(() => {})
+      throw new Error(explainResource(err))
+    }
+  }
+
+  /** The online copy is deleted, its link stops working. */
+  async removeResource(id: string): Promise<void> {
+    try {
+      await this.call('DELETE', `/api/share/resources/${id}`)
+    } catch (err) {
+      if (err instanceof ShareError && err.code === 'not_found') return
+      throw new Error(explainResource(err))
+    }
+  }
+
   /** No longer shared: the video is deleted from the bucket, the link stops working. */
   async remove(id: string): Promise<ShareQuota | null> {
     try {
@@ -237,6 +272,16 @@ function explain(err: unknown): string {
     }
   }
   return t('Impossible de joindre hellozak.com. Vérifie ta connexion.')
+}
+
+/** The same, for a resource: its own limits. */
+function explainResource(err: unknown): string {
+  if (err instanceof ShareError) {
+    if (err.code === 'resource_quota') return t('Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.')
+    if (err.code === 'too_large') return t('Cette ressource est trop lourde pour être mise en ligne.')
+    if (err.code === 'account_required') return t('Connecte-toi à ton compte Zak pour créer un lien en ligne.')
+  }
+  return explain(err)
 }
 
 /** Sends `source` (a file or bytes) to a signed address, its progress as it goes. */

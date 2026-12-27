@@ -18,6 +18,9 @@ import { ColorsStore } from './store/colors'
 import { colorRoutes } from './tools/colorRoutes'
 import { Recordings } from './tools/Recordings'
 import { ZakShare } from './share/ZakShare'
+import { ResourceTool } from './tools/ResourceTool'
+import { resourceRoutes } from './tools/resourceRoutes'
+import { ResourcesStore } from './store/resources'
 import { recordingRoutes } from './tools/recordingRoutes'
 import { RecordingsStore } from './store/recordings'
 import { ExtensionsHost } from './extensions/ExtensionsHost'
@@ -175,13 +178,15 @@ interface Services {
   screenshotTool: ScreenshotTool
   recordTool: RecordTool
   colorTool: ColorTool
+  resourceTool: ResourceTool
+  resources: ResourcesStore
   recordings: Recordings
   media: MediaController
   miniPlayer: MiniPlayer
   ai: AiController
 }
 
-function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media, miniPlayer, ai }: Services): void {
+function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, resourceTool, resources, recordings, media, miniPlayer, ai }: Services): void {
   const windowOf = (event: IpcMainInvokeEvent | Electron.IpcMainEvent) => {
     const handle = windows.fromWebContents(event.sender)
     if (!handle) throw new Error('IPC from unknown window')
@@ -262,12 +267,16 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
     else if (tool === 'record') recordTool.start(handle)
     else if (tool === 'colors') void colorTool.pick(handle)
     else if (tool === 'brand') void colorTool.scan(handle)
+    else if (tool === 'resources') void resourceTool.savePage(handle)
     else translateTool.translatePage(handle)
   })
   handle('colors:copy', (_e, hex, format) => colorTool.copy(hex, format))
   handle('colors:setFavorite', (_e, id, favorite) => colorTool.setFavorite(id, favorite))
   handle('colors:open', (e) => colorTool.openPage(windowOf(e)))
   handle('colors:privacy', () => colorTool.openPrivacy())
+  handle('resources:update', (_e, id, patch) => resources.update(id, patch))
+  handle('resources:remove', (_e, id) => resourceTool.remove(id))
+  handle('resources:open', (e, id) => resourceTool.openPage(windowOf(e), id))
   // The eyedropper's own windows (not browser windows): each call checks its sender.
   handle('colorpicker:setup', (e) => colorTool.setup(e.sender))
   handle('colorpicker:pick', (e, hex) => colorTool.choose(e.sender, hex))
@@ -392,7 +401,11 @@ app.whenReady().then(async () => {
   const colorsStore = new ColorsStore(db)
   const colorTool = new ColorTool(settings, windows, colorsStore)
   windows.colorTool = colorTool
-  const recordings = new Recordings(new RecordingsStore(db), new ZakShare(app.getPath('userData')), windows)
+  const sharing = new ZakShare(app.getPath('userData'))
+  const recordings = new Recordings(new RecordingsStore(db), sharing, windows)
+  const resources = new ResourcesStore(db)
+  const resourceTool = new ResourceTool(settings, windows, resources, sharing, (url) => safeBrowsing.check(url) !== null)
+  windows.resourceTool = resourceTool
   recordTool.recordings = recordings
   const favorites = new FavoritesStore(db)
   const history = new HistoryStore(db)
@@ -441,6 +454,7 @@ app.whenReady().then(async () => {
       sidebar,
       settings,
       mods,
+      resources,
       extensions: () => extensions,
       applySettings: applyTheme
     })
@@ -483,13 +497,13 @@ app.whenReady().then(async () => {
   settings.markSchema()
   const headlines = new Headlines(() => settings.getGeneral())
   headlines.warmUp()
-  const toolsInMenu = (): string => `${settings.getTools().screenshot.enabled}/${settings.getTools().record.enabled}/${settings.getTools().colors.enabled}`
+  const toolsInMenu = (): string => `${settings.getTools().screenshot.enabled}/${settings.getTools().record.enabled}/${settings.getTools().colors.enabled}/${settings.getTools().resources.enabled}`
   let shownInMenu = toolsInMenu()
   settings.onChange(() => {
     headlines.warmUp()
     applyTheme(settings.getGeneral())
     cookieTool.refresh()
-    // The screenshot or recording tool switched on or off: its menu entry (and shortcut) comes or goes.
+    // A tool of the File menu switched on or off: its entry (and shortcut) comes or goes.
     if (toolsInMenu() !== shownInMenu) {
       shownInMenu = toolsInMenu()
       refreshMenu()
@@ -527,7 +541,7 @@ app.whenReady().then(async () => {
   downloads.attach(browsingSession, true)
   const passwordStore = new PasswordStore(db, keychainCipher)
   const passwords = new PasswordManager(passwordStore, windows, () => settings.getGeneral().savePasswords && keychainIsSafe())
-  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer, ai })
+  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, resourceTool, resources, recordings, media: new MediaController(windows), miniPlayer, ai })
   // zak://updates: the tab already open is brought back (and read again).
   const updater = new Updater(() => {
     const handle = windows.focusedNormal()
@@ -555,6 +569,11 @@ app.whenReady().then(async () => {
       pick: (handle: Parameters<ColorTool['scan']>[0]) => void colorTool.pick(handle),
       scan: (handle: Parameters<ColorTool['scan']>[0]) => void colorTool.scan(handle),
       open: (handle: Parameters<ColorTool['openPage']>[0]) => colorTool.openPage(handle)
+    },
+    resources: {
+      enabled: () => resourceTool.enabled(),
+      save: (handle: Parameters<ResourceTool['savePage']>[0]) => void resourceTool.savePage(handle),
+      open: (handle: Parameters<ResourceTool['openPage']>[0]) => resourceTool.openPage(handle)
     }
   }
   const refreshMenu = (): void => installAppMenu(windows, menuCommands)
@@ -638,11 +657,16 @@ app.whenReady().then(async () => {
       const tools = settings.getTools()
       return settings.setTools({ ...tools, colors: { ...tools.colors, ...patch } })
     },
+    'extensions/setResources': (patch) => {
+      const tools = settings.getTools()
+      return settings.setTools({ ...tools, resources: { ...tools.resources, ...patch } })
+    },
     'extensions/setCookies': (patch) => {
       const tools = settings.getTools()
       return settings.setTools({ ...tools, cookies: { ...tools.cookies, ...patch } })
     },
     ...colorRoutes(colorsStore, colorTool, settings, windows),
+    ...resourceRoutes(resources, resourceTool, settings, windows, recordings),
     ...recordingRoutes(recordings, windows, recordTool),
     'updates/state': () => updater.state(),
     'updates/install': () => {

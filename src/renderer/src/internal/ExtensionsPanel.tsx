@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ExtensionBarSettings, ExtensionInfo, OwnExtensionRequest } from '@shared/types'
 import { barToolOf, toolBarId } from '@shared/extensionBar'
 import { BarPreview, type BarItem } from './BarPreview'
-import { COLORS_PAGE_URL, RECORDINGS_PAGE_URL, SETTINGS_PAGE_URL, type InternalApiRoutes } from '@shared/ipc'
+import { COLORS_PAGE_URL, RECORDINGS_PAGE_URL, RESOURCES_PAGE_URL, SETTINGS_PAGE_URL, type InternalApiRoutes } from '@shared/ipc'
 import { COLOR_FORMATS, type ColorFormat } from '@shared/colors'
-import { cookieHosts, enabledTools, languageMenu, languageName, toolActions, type CookieAction, type ToolAction, type ToolsSettings, type ZakToolId } from '@shared/tools'
+import { cookieHosts, enabledTools, languageMenu, languageName, toolActions, type CookieAction, type ToolAction, ZAK_TOOL_IDS, type ToolsSettings, type ZakToolId } from '@shared/tools'
 import { ActionIcon, SignatureIcon } from '../tools/signature'
 import { callInternal } from './api'
 import { CustomIcon } from '../components/CustomIcon'
@@ -417,7 +417,8 @@ const BAR_TOOL_NAMES: Record<ToolAction, () => string> = {
   record: () => t('Enregistrement de l’écran'),
   translate: () => t('Traduction'),
   colors: () => t('Pipette'),
-  brand: () => t('Charte graphique')
+  brand: () => t('Charte graphique'),
+  resources: () => t('Ressources')
 }
 
 /** What can be in the bar: the icons of the tools switched on, then the Chrome extensions switched on. */
@@ -437,7 +438,7 @@ function barItems(tools: ToolsSettings, extensions: ExtensionInfo[]): BarItem[] 
 /** Zak's own tools (CLAUDE.md §6.8): built in, on or off; off, nothing of them is left. */
 function ZakTools({ tools, setTools, icon }: { tools: ToolsSettings; setTools: (next: ToolsSettings) => void; icon: (id: string) => IconChoice | null }): JSX.Element {
   const lang = getLang()
-  const { translate, screenshot, record, colors, cookies } = tools
+  const { translate, screenshot, record, colors, resources, cookies } = tools
   const setCookies = (patch: InternalApiRoutes['extensions/setCookies']['body']): void =>
     void callInternal('extensions/setCookies', patch).then(setTools)
   const setTranslate = (patch: InternalApiRoutes['extensions/setTranslate']['body']): void =>
@@ -451,7 +452,7 @@ function ZakTools({ tools, setTools, icon }: { tools: ToolsSettings; setTools: (
         id="zak-tools"
         title={
           <>
-            {t('Outils Zak')} <Pill>5</Pill>
+            {t('Outils Zak')} <Pill>{ZAK_TOOL_IDS.length}</Pill>
           </>
         }
       />
@@ -533,6 +534,21 @@ function ZakTools({ tools, setTools, icon }: { tools: ToolsSettings; setTools: (
           <p className="m-0 text-[11px] text-cream-sub">{t('La pipette prend une couleur n’importe où sur l’écran ; la palette lit les couleurs, les polices et les styles du site ouvert. Tout reste sur ton ordinateur.')}</p>
           <a href={COLORS_PAGE_URL} className={link}>
             {t('Mes couleurs et chartes graphiques')}
+          </a>
+        </ToolRow>
+
+        <ToolRow
+          id="resources"
+          name={t('Ressources')}
+          description={t('Garde un post, un article ou un repo, avec tes tags.')}
+          enabled={resources.enabled}
+          onToggle={(enabled) => void callInternal('extensions/setResources', { enabled }).then(setTools)}
+        >
+          <SidebarIcon choice={icon(toolBarId('resources'))} name={t('Ressources')} />
+          <Shortcut keys={isMac ? '⌘ ⇧ S' : t('Ctrl+Maj+S')} />
+          <p className="m-0 text-[11px] text-cream-sub">{t('Aussi au clic droit sur une page ou un lien. Zak garde une copie du contenu sur ton ordinateur ; Claude peut la lire si tu l’as connecté à Zak.')}</p>
+          <a href={RESOURCES_PAGE_URL} className={link}>
+            {t('Mes ressources')}
           </a>
         </ToolRow>
 

@@ -1,6 +1,8 @@
 export type MarkdownInline =
   | { type: 'text' | 'code'; text: string }
   | { type: 'bold' | 'italic' | 'strike'; children: MarkdownInline[] }
+  /** A picture Zak keeps itself (`zak-image:<n>`, a resource's copy); any other image stays text. */
+  | { type: 'image'; n: number; alt: string }
   | { type: 'link'; href: string; children: MarkdownInline[] }
 
 export type MarkdownBlock =
@@ -27,7 +29,7 @@ function parseInline(text: string, depth = 0, allowLinks = true): MarkdownInline
   if (depth >= 12) return [{ type: 'text', text }]
   // `_emphasis_` only between non-word characters, as CommonMark: never inside a word or a name
   // (MAX_TOKENS_PER_REQUEST, my_file_name.py, foo__bar__ baz), and without rescanning.
-  const tokens = /\\(?<escaped>[\\`*_~[\]()|])|(?<!`)(?<ticks>`{1,32})(?!`)(?<code>[^\n]*?)\k<ticks>(?!`)|(?<image>!)?\[(?<label>[^\[\]\n]+)\]\((?<href>(?:[^()\n]|\([^()\n]*\))*)\)|(?<format>\*\*\*|\*\*|~~|\*)(?<body>[^\s][^\n]*?)\k<format>(?![*~])|(?<![\p{L}\p{N}_])(?<uformat>___|__|_)(?<ubody>[^\s_][^\n]*?)(?<!\s)\k<uformat>(?![\p{L}\p{N}_])/gu
+  const tokens = /\\(?<escaped>[\\`*_~[\]()|])|(?<!`)(?<ticks>`{1,32})(?!`)(?<code>[^\n]*?)\k<ticks>(?!`)|(?<image>!)?\[(?<label>(?:\\[^\n]|[^\[\]\\\n])*)\]\((?<href>(?:[^()\n]|\([^()\n]*\))*)\)|(?<format>\*\*\*|\*\*|~~|\*)(?<body>[^\s][^\n]*?)\k<format>(?![*~])|(?<![\p{L}\p{N}_])(?<uformat>___|__|_)(?<ubody>[^\s_][^\n]*?)(?<!\s)\k<uformat>(?![\p{L}\p{N}_])/gu
   const result: MarkdownInline[] = []
   const plain = (value: string): void => {
     if (!value) return
@@ -47,7 +49,12 @@ function parseInline(text: string, depth = 0, allowLinks = true): MarkdownInline
     if (escaped) plain(escaped)
     else if (code !== undefined) result.push({ type: 'code', text: code })
     else if (label !== undefined) {
-      const url = allowLinks && !image && href ? webLink(href) : null
+      const kept = image ? /^zak-image:(\d{1,3})$/.exec(href ?? '') : null
+      if (kept) {
+        result.push({ type: 'image', n: Number(kept[1]), alt: label })
+        continue
+      }
+      const url = allowLinks && !image && label && href ? webLink(href) : null
       if (url) result.push({ type: 'link', href: url, children: parseInline(label, depth + 1, false) })
       else plain(match[0])
     } else if (fmt && inner && !/\s$/.test(inner)) {
@@ -136,7 +143,7 @@ function parseBlocks(lines: string[], depth: number): MarkdownBlock[] {
   return blocks
 }
 
-/** Parse the supported Markdown subset. HTML and images are always text, with no network loads. */
+/** Parse the supported Markdown subset. HTML and web images are always text, with no network loads. */
 export function parseMarkdown(content: string): MarkdownBlock[] {
   return parseBlocks(content.replace(/\r\n?/g, '\n').split('\n'), 0)
 }

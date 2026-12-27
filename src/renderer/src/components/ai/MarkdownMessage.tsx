@@ -1,4 +1,4 @@
-import { Fragment, memo, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useContext, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
 import { parseMarkdown, type MarkdownBlock, type MarkdownInline } from '@shared/markdown'
 import { ToolIcon } from '../../tools/icons'
@@ -30,14 +30,26 @@ export function CopyButton({ value, label }: { value: string; label: string }): 
   )
 }
 
+/** The pictures of a resource's copy (zak://resources), by number. None in the assistant. */
+export const MarkdownImages = createContext<Record<number, string>>({})
+
+function MarkdownImage({ n, alt }: { n: number; alt: string }): JSX.Element {
+  const src = useContext(MarkdownImages)[n]
+  return src ? <img src={src} alt={alt} className="my-1 max-h-[480px] max-w-full rounded-lg border border-cream-edge" /> : <>{alt}</>
+}
+
 function MarkdownLink({ href, children }: { href: string; children: ReactNode }): JSX.Element {
   const open = (event: MouseEvent<HTMLAnchorElement>): void => {
+    // An internal page has no `window.zak`: the link opens in a new tab by itself.
+    if (!window.zak) return
     event.preventDefault()
     void window.zak.invoke('tabs:create', href)
   }
   return (
     <a
       href={href}
+      target="_blank"
+      rel="noreferrer"
       title={href}
       onClick={open}
       onAuxClick={(event) => { if (event.button === 1) open(event) }}
@@ -56,6 +68,7 @@ function inline(nodes: MarkdownInline[]): ReactNode[] {
       case 'bold': return <strong key={index}>{inline(node.children)}</strong>
       case 'italic': return <em key={index}>{inline(node.children)}</em>
       case 'strike': return <del key={index}>{inline(node.children)}</del>
+      case 'image': return <MarkdownImage key={index} n={node.n} alt={node.alt} />
       case 'link': return <MarkdownLink key={index} href={node.href}>{inline(node.children)}</MarkdownLink>
     }
   })

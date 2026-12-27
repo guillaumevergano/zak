@@ -251,5 +251,15 @@ export const EN_MAIN: Record<string, string> = {
   'Choisis un modèle pour {provider}.': 'Choose a model for {provider}.',
   'Adresse du fournisseur invalide.': 'Invalid provider address.',
   'L’adresse du fournisseur doit commencer par https:// (http:// seulement sur cet ordinateur).': 'The provider’s address must start with https:// (http:// only on this computer).',
-  'L’adresse du fournisseur ne doit contenir ni identifiant, ni paramètres.': 'The provider’s address must contain neither credentials nor parameters.'
+  'L’adresse du fournisseur ne doit contenir ni identifiant, ni paramètres.': 'The provider’s address must contain neither credentials nor parameters.',
+  // « Ressources » (zak://resources)
+  'Enregistrer dans les ressources': 'Save to resources',
+  'Enregistrer le lien dans les ressources': 'Save the link to resources',
+  'Ouvre un site pour l’enregistrer dans tes ressources.': 'Open a site to save it to your resources.',
+  'Les ressources ne s’enregistrent pas en navigation privée.': 'Resources can’t be saved in private browsing.',
+  'Impossible d’enregistrer cette page.': 'This page can’t be saved.',
+  'Impossible de relire cette page. Ta copie est gardée telle quelle.': 'This page can’t be read again. Your copy is kept as it is.',
+  'Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.': 'You’ve reached the maximum number of online resources. Take one offline to add this one.',
+  'Cette ressource est trop lourde pour être mise en ligne.': 'This resource is too large to put online.',
+  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Sign in to your Zak account to create an online link.'
 }

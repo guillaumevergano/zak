@@ -6,7 +6,7 @@ import type { ToolAction } from './tools'
  * list, under an id no Chrome extension can have (theirs are 32 letters a–p).
  */
 export const TOOL_BAR_PREFIX = 'zak:'
-const BAR_ACTIONS: readonly ToolAction[] = ['screenshot', 'record', 'translate', 'colors', 'brand']
+const BAR_ACTIONS: readonly ToolAction[] = ['screenshot', 'record', 'translate', 'colors', 'brand', 'resources']
 export const toolBarId = (action: ToolAction): string => `${TOOL_BAR_PREFIX}${action}`
 export const barToolOf = (id: string): ToolAction | null => {
   const action = id.startsWith(TOOL_BAR_PREFIX) ? id.slice(TOOL_BAR_PREFIX.length) : ''

@@ -164,6 +164,8 @@ bearer_token_env_var = "ZAK_MCP_TOKEN"
 | `open_tab`, `close_tabs`, `activate_tab` | open an address or a search, close, show a tab |
 | `group_tabs` | put tabs into a named, colored group |
 | `list_favorites`, `add_favorite` | read the sidebar, add a favorite (emoji, folder) |
+| `list_resources`, `list_resource_tags`, `read_resource` | search the pages, posts and repos you saved in Resources, and read their copy as Markdown: handy to write a skill or a project's memory |
+| `add_resource`, `update_resource` | save an address (Zak doesn't fetch the page for the agent), change a title, tags or note |
 | `get_appearance`, `update_appearance` | read and change Zak's colors (per theme) and fonts; the window follows at once |
 | `get_settings`, `update_settings` | read and change the general settings and the layout (`sidebarSide`: left or right, `tabsPosition`: top or sidebar) |
 | `list_mods`, `use_mod` | list the mods, pick a theme or a new tab page |
@@ -172,7 +174,8 @@ bearer_token_env_var = "ZAK_MCP_TOKEN"
 | `load_extension` | load an extension, or load it again: you allow it in Zak the first time, and whenever it asks for more |
 | `get_extension_logs` | what the extension logged, and why it didn't load |
 
-On purpose, the server can't read the content of pages, your history, passwords or cookies. An
+On purpose, the server can't read the content of pages (except the copies you saved in Resources),
+your history, passwords or cookies. Switch Resources off and its tools go too. An
 extension made through it can only reach what you allowed when Zak asked. It is
 off by default, only listens on your computer (127.0.0.1), needs the token, and refuses requests
 coming from web pages. *New token* in Settings disconnects every agent that had the old one.

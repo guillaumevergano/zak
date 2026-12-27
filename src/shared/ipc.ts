@@ -12,11 +12,13 @@ import type {
   CookiesSettings,
   ToolsSettings,
   ColorsSettings,
+  ResourcesSettings,
   ToolAction,
   TranslateSettings,
   ZakToolId
 } from './tools'
 import type { BrandFolder, BrandKit, BrandKitSummary, ColorFormat, SavedColor } from './colors'
+import type { Resource, ResourcesPageState, ResourceSummary } from './resources'
 import type { RecordingsPageState, RecordingUpload, ShareAccount } from './recordings'
 import type { MediaAction, MediaState } from './media'
 import type { UpdatesState } from './updates'
@@ -152,6 +154,12 @@ export interface InvokeChannels {
   'colors:open': { args: []; result: void }
   /** The thumbnail's « Ouvrir les Réglages »: macOS's screen recording list. */
   'colors:privacy': { args: []; result: void }
+  /** « Ressources » (CLAUDE.md §6.8), the panel after saving: tags and note, kept as they change. */
+  'resources:update': { args: [id: string, patch: { note?: string; tags?: string[] }]; result: ResourceSummary | null }
+  /** Saved by mistake: off the list. */
+  'resources:remove': { args: [id: string]; result: void }
+  /** zak://resources, on this resource. */
+  'resources:open': { args: [id: string]; result: void }
   /** The eyedropper's own windows (one per screen): the screen's picture (PNG) and where the pointer is. */
   'colorpicker:setup': { args: []; result: ColorPickerSetup | null }
   /** The eyedropper's windows: the color clicked (`#RRGGBB`), or null when cancelled (Esc). */
@@ -361,6 +369,9 @@ export const INVOKE_CHANNELS = [
   'colors:setFavorite',
   'colors:open',
   'colors:privacy',
+  'resources:update',
+  'resources:remove',
+  'resources:open',
   'colorpicker:setup',
   'colorpicker:pick',
   'omnibox:suggest',
@@ -613,6 +624,22 @@ export interface InternalApiRoutes {
   'colors/updateFolder': { body: { id: string; name: string; emoji: string | null }; result: BrandFolder[] }
   /** The folder goes, its kits stay (out of any folder). */
   'colors/removeFolder': { body: { id: string }; result: BrandFolder[] }
+  'extensions/setResources': { body: Partial<ResourcesSettings>; result: ToolsSettings }
+  /** zak://resources (CLAUDE.md §6.8): pages, posts and repositories kept with a copy. */
+  'resources/state': { body: null; result: ResourcesPageState }
+  /** `pictures`: those of the copy, as data: URLs. */
+  'resources/get': { body: { id: string }; result: { resource: Resource; pictures: Record<number, string> } | null }
+  'resources/update': { body: { id: string; title?: string; note?: string; tags?: string[] }; result: ResourceSummary | null }
+  /** `link`: the online link, else the one of this Zak. */
+  'resources/copy': { body: { id: string; what: 'link' | 'url' | 'markdown' }; result: null }
+  /** The Markdown file, saved where asked (null: cancelled). */
+  'resources/download': { body: { id: string }; result: string | null }
+  /** « Refaire la copie », from the site. */
+  'resources/refresh': { body: { id: string }; result: null }
+  /** Online at hellozak.com/r/…, its link copied. Signed out: zak://account opens instead. */
+  'resources/share': { body: { id: string }; result: { signedIn: boolean } }
+  'resources/unshare': { body: { id: string }; result: null }
+  'resources/remove': { body: { id: string }; result: null }
   /** zak://recordings (CLAUDE.md §6.8): the screen recordings. */
   'recordings/state': { body: null; result: RecordingsPageState }
   /** Shares by a link (or copies the link of one already shared); the page follows the upload in `state`. */
@@ -744,6 +771,16 @@ export const INTERNAL_API_ROUTES = [
   'colors/createFolder',
   'colors/updateFolder',
   'colors/removeFolder',
+  'extensions/setResources',
+  'resources/state',
+  'resources/get',
+  'resources/update',
+  'resources/copy',
+  'resources/download',
+  'resources/refresh',
+  'resources/share',
+  'resources/unshare',
+  'resources/remove',
   'recordings/state',
   'recordings/share',
   'recordings/copyLink',
@@ -798,6 +835,7 @@ export const INTERNAL_PAGES = {
   passwords: 'passwords.html',
   colors: 'colors.html',
   recordings: 'recordings.html',
+  resources: 'resources.html',
   account: 'account.html',
   updates: 'updates.html',
   welcome: 'welcome.html',
@@ -815,6 +853,7 @@ export const DOWNLOADS_PAGE_URL = `${INTERNAL_SCHEME}://downloads/`
 export const PASSWORDS_PAGE_URL = `${INTERNAL_SCHEME}://passwords/`
 export const COLORS_PAGE_URL = `${INTERNAL_SCHEME}://colors/`
 export const RECORDINGS_PAGE_URL = `${INTERNAL_SCHEME}://recordings/`
+export const RESOURCES_PAGE_URL = `${INTERNAL_SCHEME}://resources/`
 export const ACCOUNT_PAGE_URL = `${INTERNAL_SCHEME}://account/`
 export const UPDATES_PAGE_URL = `${INTERNAL_SCHEME}://updates/`
 export const WELCOME_PAGE_URL = `${INTERNAL_SCHEME}://welcome/`

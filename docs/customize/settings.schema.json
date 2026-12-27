@@ -183,6 +183,13 @@
             "format": { "type": "string", "enum": ["hex", "rgb", "hsl"], "default": "hex", "description": "How a picked color is copied." }
           }
         },
+        "resources": {
+          "type": "object",
+          "description": "Resources: pages, posts and repositories kept with a copy of their content, tags and a note (Cmd/Ctrl+Shift+S, its sidebar icon, File menu, right-click on a page or a link), on zak://resources. Agents connected to Zak's MCP server can read them. Off: their MCP tools go too.",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true }
+          }
+        },
         "cookies": {
           "type": "object",
           "description": "Cookie banners answered by Zak itself, in every tab, before they are seen. No icon or menu item; applies to the pages opened from then on. Nothing leaves the computer.",

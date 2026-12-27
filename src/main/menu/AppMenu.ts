@@ -32,10 +32,12 @@ export interface MenuCommands {
     scan: (handle: BrowserWindowHandle) => void
     open: (handle: BrowserWindowHandle) => void
   }
+  /** « Ressources » (§6.8): keeps the page (⌘⇧S), zak://resources. */
+  resources: { enabled: () => boolean; save: (handle: BrowserWindowHandle) => void; open: (handle: BrowserWindowHandle) => void }
 }
 
 /** Builds the application menu; called again when the list of profiles changes. */
-export function installAppMenu(windows: WindowManager, { find, zoom, session, updater, profiles, screenshot, record, colors }: MenuCommands): void {
+export function installAppMenu(windows: WindowManager, { find, zoom, session, updater, profiles, screenshot, record, colors, resources }: MenuCommands): void {
   const isMac = process.platform === 'darwin'
 
   /** Runs on the focused browser window; ignored when none (e.g. a DevTools window is focused). */
@@ -164,6 +166,13 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
               { id: 'color-pick', label: t('Prendre une couleur…'), accelerator: 'CmdOrCtrl+Shift+K', click: onWindow(colors.pick) },
               { id: 'color-brand', label: t('Analyser la charte graphique'), click: onWindow(colors.scan) },
               { id: 'colors-page', label: t('Couleurs et chartes graphiques'), click: onWindow(colors.open) }
+            ] as MenuItemConstructorOptions[])
+          : []),
+        ...(resources.enabled()
+          ? ([
+              { type: 'separator' },
+              { id: 'resource-save', label: t('Enregistrer dans les ressources'), accelerator: 'CmdOrCtrl+Shift+S', click: onWindow(resources.save) },
+              { id: 'resources-page', label: t('Mes ressources'), click: onWindow(resources.open) }
             ] as MenuItemConstructorOptions[])
           : [])
       ]

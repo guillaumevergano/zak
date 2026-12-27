@@ -57,11 +57,12 @@ test("Zak's tools have an icon in the sidebar, which can be hidden while the too
     await visit(chrome, 'zak://settings')
     const settings = await pageAt(app, 'zak://settings')
     const items = settings.getByTestId('extension-bar-item')
-    await expect(items).toHaveCount(4)
+    await expect(items).toHaveCount(5)
     await expect(items.nth(0)).toHaveAttribute('data-extension-id', 'zak:screenshot')
     await expect(items.nth(1)).toHaveAttribute('data-extension-id', 'zak:record')
     await expect(items.nth(2)).toHaveAttribute('data-extension-id', 'zak:colors')
     await expect(items.nth(3)).toHaveAttribute('data-extension-id', 'zak:brand')
+    await expect(items.nth(4)).toHaveAttribute('data-extension-id', 'zak:resources')
     // Dragged one place to the right (with the keyboard), then Traduction shown again from its gear.
     const moved = items.filter({ has: settings.getByRole('button', { name: 'Déplacer Capture d’écran' }) })
     await moved.getByRole('button').focus()
@@ -80,9 +81,9 @@ test("Zak's tools have an icon in the sidebar, which can be hidden while the too
     const translateCard = settings.getByTestId('extensions-panel').locator('[data-tool-id="translate"]')
     await translateCard.getByRole('button', { name: 'Réglages de Traduction' }).click()
     await translateCard.getByRole('checkbox', { name: 'Icône de Traduction dans la barre latérale' }).check()
-    await expect(chrome.getByTestId('extension-actions').locator('button')).toHaveCount(5)
+    await expect(chrome.getByTestId('extension-actions').locator('button')).toHaveCount(6)
     const order = await chrome.getByTestId('extension-actions').locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))
-    expect(order).toEqual(['tool-action-record', 'tool-action-screenshot', 'tool-action-translate', 'tool-action-colors', 'tool-action-brand'])
+    expect(order).toEqual(['tool-action-record', 'tool-action-screenshot', 'tool-action-translate', 'tool-action-colors', 'tool-action-brand', 'tool-action-resources'])
   } finally {
     await app.close()
     server.close()
@@ -177,7 +178,7 @@ test('Réglages → Extensions holds everything about extensions', async () => {
     const settings = await pageAt(app, 'zak://settings')
     const panel = settings.getByTestId('extensions-panel')
     // Zak's tools (Cookies too, which has no icon), each with its own drawing.
-    await expect(panel.locator('[data-tool-id]')).toHaveCount(5)
+    await expect(panel.locator('[data-tool-id]')).toHaveCount(6)
     await expect(panel.locator('[data-tool-id="cookies"] svg.zak-icon')).toHaveAttribute('data-tool-icon', 'cookies')
     await expect(panel.getByTestId('made-to-measure')).toBeVisible()
 
