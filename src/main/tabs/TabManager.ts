@@ -11,7 +11,7 @@ import { clampRatio, splitRects, SPLIT_ZOOM } from '@shared/split'
 import { manageIdentity, trackIdentitySetup } from '../userAgent'
 import { NEW_TAB_URL, errorPageUrl, failedUrlOf, isNewTabUrl, toUrl, type SearchEngine } from '@shared/url'
 import { isInternalUrl } from '../internal/InternalProtocol'
-import { installNavigationGuards } from './navigationGuards'
+import { installNavigationGuards, postHeaders } from './navigationGuards'
 import type { SiteColorScheme } from './colorScheme'
 import { INTERNAL_FAVICON } from '../internal/favicon'
 import { blockedThreat } from '../safety/SafeBrowsing'
@@ -107,6 +107,8 @@ export interface CreateTabOptions {
    * omnibox takes it, and a focused page would grab it back as it loads.
    */
   focusPage?: boolean
+  /** The form a page sends to this tab (a client area opening an invoice): lost, the page would be empty. */
+  post?: { body: Electron.PostBody; referrer: string }
 }
 
 export interface TabManagerEvents {
@@ -308,7 +310,10 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
         if (wc.isDestroyed()) return undefined
         wc.off('did-start-navigation', onStart)
         TabManager.colorScheme?.apply(wc, navigatedElsewhere ?? url)
-        if (url !== 'about:blank' && navigatedElsewhere === null) return wc.loadURL(url)
+        if (url !== 'about:blank' && navigatedElsewhere === null) {
+          const { post } = opts
+          return wc.loadURL(url, post && { postData: post.body.data, extraHeaders: `Content-Type: ${postHeaders(post.body)}`, httpReferrer: post.referrer })
+        }
         return undefined
       })
       .catch(() => {
@@ -1100,8 +1105,8 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     void trackIdentitySetup(manageIdentity(pwc).then(() => TabManager.passkeys?.attach(pwc)))
     pwc.on('dom-ready', () => void pwc.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {}))
     pwc.on('did-create-window', (next) => this.wirePopup(next))
-    installNavigationGuards(pwc, (url, active) => {
-      if (!this.window.isDestroyed()) this.create(url, { active })
+    installNavigationGuards(pwc, (url, active, body) => {
+      if (!this.window.isDestroyed()) this.create(url, { active, ...(body ? { post: { body, referrer: pwc.getURL() } } : {}) })
     })
   }
 
@@ -1203,9 +1208,9 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     // OAuth popups (e.g. "Sign in with Google") must look like Chrome too, and get the same guards.
     wc.on('did-create-window', (popup) => this.wirePopup(popup))
 
-    installNavigationGuards(wc, (url, active) => {
+    installNavigationGuards(wc, (url, active, body) => {
       // Like Chrome, links open right after the tab they come from.
-      this.create(url, { active, index: this.order.indexOf(tab.id) + 1 })
+      this.create(url, { active, index: this.order.indexOf(tab.id) + 1, ...(body ? { post: { body, referrer: wc.getURL() } } : {}) })
     })
   }
 }

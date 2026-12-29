@@ -263,6 +263,8 @@ export interface InvokeChannels {
   'ai:sendMessage': { args: [input: AiSendMessageInput]; result: { conversationId: string; userMessageId: string; assistantMessageId: string } }
   /** Stops this window's answer (what was written stays, « cancelled »). */
   'ai:cancel': { args: []; result: void }
+  /** A download proposed under an answer: start it, turn it down or stop it, show its file. */
+  'ai:action': { args: [messageId: string, verb: 'run' | 'dismiss' | 'show']; result: void }
 }
 
 /** renderer → main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -425,7 +427,8 @@ export const INVOKE_CHANNELS = [
   'ai:deleteConversation',
   'ai:clearHistory',
   'ai:sendMessage',
-  'ai:cancel'
+  'ai:cancel',
+  'ai:action'
 ] as const satisfies readonly InvokeChannel[]
 
 export const SEND_CHANNELS = ['layout:update', 'downloads:drag', 'tools:screenshotDrag', 'miniplayer:move', 'record:chunk'] as const satisfies readonly SendChannel[]

@@ -41,6 +41,7 @@ interface AiStore {
   clearHistory: () => Promise<boolean>
   sendMessage: (input: AiSendMessageInput) => Promise<boolean>
   cancel: () => Promise<void>
+  runAction: (messageId: string, verb: 'run' | 'dismiss' | 'show') => Promise<void>
 }
 
 export function applyAiStreamEvent(state: AiSidebarState, event: AiStreamEvent): AiSidebarState {
@@ -70,6 +71,7 @@ export function applyAiStreamEvent(state: AiSidebarState, event: AiStreamEvent):
     if (message.id !== id) return message
     if (event.type === 'context' && message.role === 'user') return { ...message, contextTabs: event.tabs }
     if (event.type === 'end') return event.message
+    if (event.type === 'action') return { ...message, action: event.action }
     if (event.type !== 'delta' || message.status !== 'streaming') return message
     return {
       ...message,
@@ -228,6 +230,7 @@ export const useAiStore = create<AiStore>((set, get) => {
         set({ sending: false })
       }
     },
-    cancel: async () => { await request(() => window.zak.invoke('ai:cancel')) }
+    cancel: async () => { await request(() => window.zak.invoke('ai:cancel')) },
+    runAction: async (messageId, verb) => { await request(() => window.zak.invoke('ai:action', messageId, verb)) }
   }
 })

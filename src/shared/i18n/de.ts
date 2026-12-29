@@ -1205,5 +1205,22 @@ export const DE: Record<string, string> = {
   'Impossible de relire cette page. Ta copie est gardée telle quelle.': 'Diese Seite kann nicht erneut gelesen werden. Deine Kopie bleibt, wie sie ist.',
   'Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.': 'Du hast die Höchstzahl an Online-Ressourcen erreicht. Nimm eine offline, um diese hinzuzufügen.',
   'Cette ressource est trop lourde pour être mise en ligne.': 'Diese Ressource ist zu groß, um sie online zu stellen.',
-  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Melde dich bei deinem Zak-Konto an, um einen Online-Link zu erstellen.'
+  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Melde dich bei deinem Zak-Konto an, um einen Online-Link zu erstellen.',
+  'Un téléchargement est déjà en cours sur cette page.': 'Auf dieser Seite läuft bereits ein Download.',
+  'Aucun fichier n’a pu être récupéré. La page a peut-être changé, ou ta session a expiré.': 'Es konnte keine Datei geladen werden. Vielleicht hat sich die Seite geändert oder deine Sitzung ist abgelaufen.',
+  'Le téléchargement n’a pas marché.': 'Der Download hat nicht geklappt.',
+  'Je n’ai pas réussi à retrouver ces fichiers dans la page. Reformule ta demande, ou recharge la page.': 'Ich konnte diese Dateien auf der Seite nicht finden. Formuliere deine Anfrage um oder lade die Seite neu.',
+  'Ces fichiers sont trop lourds pour être téléchargés ensemble.': 'Diese Dateien sind zu groß, um sie zusammen herunterzuladen.',
+  'Téléchargement proposé': 'Vorgeschlagener Download',
+  '{n} fichier à télécharger': '{n} Datei zum Herunterladen',
+  '{n} fichiers à télécharger': '{n} Dateien zum Herunterladen',
+  'Télécharger': 'Herunterladen',
+  'Téléchargement en cours': 'Wird heruntergeladen',
+  '{done} sur {total}': '{done} von {total}',
+  'Arrêter': 'Stoppen',
+  '{n} fichier téléchargé': '{n} Datei heruntergeladen',
+  '{n} fichiers téléchargés': '{n} Dateien heruntergeladen',
+  'Téléchargement annulé.': 'Download abgebrochen.',
+  'La page n’est plus ouverte : refais ta demande.': 'Die Seite ist nicht mehr geöffnet: Stell deine Anfrage noch einmal.',
+  'Non récupérés : {files}': 'Nicht heruntergeladen: {files}'
 }

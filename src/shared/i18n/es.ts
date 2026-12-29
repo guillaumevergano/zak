@@ -1205,5 +1205,22 @@ export const ES: Record<string, string> = {
   'Impossible de relire cette page. Ta copie est gardée telle quelle.': 'No se puede volver a leer esta página. Tu copia se queda como está.',
   'Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.': 'Has alcanzado el número máximo de recursos en línea. Quita uno para añadir este.',
   'Cette ressource est trop lourde pour être mise en ligne.': 'Este recurso es demasiado pesado para ponerlo en línea.',
-  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Inicia sesión en tu cuenta Zak para crear un enlace en línea.'
+  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Inicia sesión en tu cuenta Zak para crear un enlace en línea.',
+  'Un téléchargement est déjà en cours sur cette page.': 'Ya hay una descarga en curso en esta página.',
+  'Aucun fichier n’a pu être récupéré. La page a peut-être changé, ou ta session a expiré.': 'No se ha podido descargar ningún archivo. Puede que la página haya cambiado o que tu sesión haya caducado.',
+  'Le téléchargement n’a pas marché.': 'La descarga no ha funcionado.',
+  'Je n’ai pas réussi à retrouver ces fichiers dans la page. Reformule ta demande, ou recharge la page.': 'No he podido encontrar estos archivos en la página. Reformula tu petición o recarga la página.',
+  'Ces fichiers sont trop lourds pour être téléchargés ensemble.': 'Estos archivos pesan demasiado para descargarlos juntos.',
+  'Téléchargement proposé': 'Descarga propuesta',
+  '{n} fichier à télécharger': '{n} archivo para descargar',
+  '{n} fichiers à télécharger': '{n} archivos para descargar',
+  'Télécharger': 'Descargar',
+  'Téléchargement en cours': 'Descargando',
+  '{done} sur {total}': '{done} de {total}',
+  'Arrêter': 'Detener',
+  '{n} fichier téléchargé': '{n} archivo descargado',
+  '{n} fichiers téléchargés': '{n} archivos descargados',
+  'Téléchargement annulé.': 'Descarga cancelada.',
+  'La page n’est plus ouverte : refais ta demande.': 'La página ya no está abierta: repite tu petición.',
+  'Non récupérés : {files}': 'No descargados: {files}'
 }

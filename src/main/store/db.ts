@@ -124,7 +124,9 @@ const MIGRATIONS: string[] = [
      resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
      n INTEGER NOT NULL, src TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL,
      PRIMARY KEY (resource_id, n)
-   );`
+   );`,
+  // 16 — what the assistant proposed to do under an answer (AiDownloadAction as JSON).
+  `ALTER TABLE ai_messages ADD COLUMN action TEXT;`
 ]
 
 export function openDatabase(dir: string): Db {

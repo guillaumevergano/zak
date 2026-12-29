@@ -1205,5 +1205,22 @@ export const PT: Record<string, string> = {
   'Impossible de relire cette page. Ta copie est gardée telle quelle.': 'Não é possível reler esta página. Sua cópia continua como está.',
   'Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.': 'Você atingiu o número máximo de recursos online. Retire um para adicionar este.',
   'Cette ressource est trop lourde pour être mise en ligne.': 'Este recurso é grande demais para ser colocado online.',
-  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Entre na sua conta Zak para criar um link online.'
+  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Entre na sua conta Zak para criar um link online.',
+  'Un téléchargement est déjà en cours sur cette page.': 'Já há um download em andamento nesta página.',
+  'Aucun fichier n’a pu être récupéré. La page a peut-être changé, ou ta session a expiré.': 'Nenhum arquivo pôde ser baixado. A página pode ter mudado ou sua sessão pode ter expirado.',
+  'Le téléchargement n’a pas marché.': 'O download não funcionou.',
+  'Je n’ai pas réussi à retrouver ces fichiers dans la page. Reformule ta demande, ou recharge la page.': 'Não consegui encontrar esses arquivos na página. Reformule o pedido ou recarregue a página.',
+  'Ces fichiers sont trop lourds pour être téléchargés ensemble.': 'Esses arquivos são grandes demais para baixar juntos.',
+  'Téléchargement proposé': 'Download sugerido',
+  '{n} fichier à télécharger': '{n} arquivo para baixar',
+  '{n} fichiers à télécharger': '{n} arquivos para baixar',
+  'Télécharger': 'Baixar',
+  'Téléchargement en cours': 'Baixando',
+  '{done} sur {total}': '{done} de {total}',
+  'Arrêter': 'Parar',
+  '{n} fichier téléchargé': '{n} arquivo baixado',
+  '{n} fichiers téléchargés': '{n} arquivos baixados',
+  'Téléchargement annulé.': 'Download cancelado.',
+  'La page n’est plus ouverte : refais ta demande.': 'A página não está mais aberta: refaça o pedido.',
+  'Non récupérés : {files}': 'Não baixados: {files}'
 }

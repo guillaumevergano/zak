@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { app, shell, type DownloadItem, type NativeImage, type Session, type WebContents } from 'electron'
 import type { ClearPeriod, DownloadAction, DownloadInfo } from '@shared/types'
@@ -52,6 +52,12 @@ export class DownloadsManager {
   private persisted = new WeakSet<Session>()
   private pushTimer: NodeJS.Timeout | null = null
 
+  /**
+   * Pages whose next download is taken by the assistant (PageDownloader), which saves it itself:
+   * not listed here. null: the address is on the lists of dangerous sites.
+   */
+  readonly claims = new WeakMap<WebContents, (item: DownloadItem | null) => void>()
+
   constructor(
     private readonly windows: WindowManager,
     private readonly options: DownloadsOptions
@@ -64,7 +70,13 @@ export class DownloadsManager {
 
   attach(ses: Session, persisted: boolean): void {
     if (persisted) this.persisted.add(ses)
-    ses.on('will-download', (event, item) => this.start(ses, event, item))
+    ses.on('will-download', (event, item, wc) => {
+      const claim = wc ? this.claims.get(wc) : undefined
+      if (!claim) return this.start(ses, event, item)
+      if (!item.getURLChain().some((url) => this.options.isDangerous(url))) return claim(item)
+      event.preventDefault()
+      claim(null)
+    })
   }
 
   private start(ses: Session, event: Electron.Event, item: DownloadItem): void {
@@ -128,6 +140,21 @@ export class DownloadsManager {
       }
       this.push()
     })
+    this.push()
+  }
+
+  /** A file Zak saved itself (the assistant's downloads): listed like any other. */
+  addFinished(ses: Session, path: string, url: string, size: number): void {
+    const now = Date.now()
+    const info: DownloadInfo = { id: randomUUID(), filename: basename(path), path, url, state: 'completed', receivedBytes: size, totalBytes: size, startedAt: now, exists: true }
+    const entry: Entry = { info, item: null, session: ses, icon: null }
+    this.entries.unshift(entry)
+    this.record(entry, now)
+    if (process.platform === 'darwin') app.dock?.downloadFinished(path)
+    app
+      .getFileIcon(path, { size: 'normal' })
+      .then((icon) => (entry.icon = icon))
+      .catch(() => undefined)
     this.push()
   }
 

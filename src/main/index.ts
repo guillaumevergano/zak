@@ -83,6 +83,8 @@ import { installShortcuts } from './shortcuts/Shortcuts'
 import { openDatabase } from './store/db'
 import { AiController } from './ai/AiController'
 import { AiKeyStore } from './ai/AiKeyStore'
+import { PageDownloader } from './ai/PageDownloader'
+import { readPageLinks } from './ai/pageLinks'
 import { SqliteAiConversationStore } from './ai/AiConversationStore'
 import { ProviderRegistry } from './ai/providers/registry'
 import { FavoritesStore } from './store/favorites'
@@ -347,6 +349,7 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('ai:clearHistory', (e) => ai.clearHistory(windowOf(e)))
   handle('ai:sendMessage', (e, input) => ai.sendMessage(windowOf(e), input))
   handle('ai:cancel', (e) => ai.cancel(windowOf(e)))
+  handle('ai:action', (e, messageId, verb) => ai.runAction(windowOf(e), messageId, verb))
 }
 
 // The screen recorder's « Son de l'ordinateur » on macOS: system audio through ScreenCaptureKit.
@@ -394,7 +397,10 @@ app.whenReady().then(async () => {
     keys: new AiKeyStore(db, keychainCipher, keychainIsSafe),
     persistent: new SqliteAiConversationStore(db),
     registry: new ProviderRegistry(undefined, {}, { sandboxDir: join(app.getPath('userData'), 'ai-sandbox'), clientVersion: app.getVersion() }),
-    keychainAvailable: keychainIsSafe
+    keychainAvailable: keychainIsSafe,
+    readLinks: readPageLinks,
+    downloader: { run: (...args) => pageDownloader.run(...args) },
+    showFile: (path) => shell.showItemInFolder(path)
   })
   windows.on('window-closing', (handle) => ai.windowClosing(handle))
   aiController = ai
@@ -535,6 +541,12 @@ app.whenReady().then(async () => {
     askWhereToSave: () => settings.getGeneral().askWhereToSave,
     isDangerous: (url) => safeBrowsing.check(url) !== null,
     allow: (url) => safeBrowsing.allow(url)
+  })
+  const pageDownloader = new PageDownloader({
+    downloads,
+    downloadDir: () => settings.getGeneral().downloadDir,
+    askWhereToSave: () => settings.getGeneral().askWhereToSave,
+    isDangerous: (url) => safeBrowsing.check(url) !== null
   })
   permissions.attach(browsingSession, false)
   screenShare.attach(browsingSession)

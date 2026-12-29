@@ -261,5 +261,10 @@ export const EN_MAIN: Record<string, string> = {
   'Impossible de relire cette page. Ta copie est gardée telle quelle.': 'This page can’t be read again. Your copy is kept as it is.',
   'Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.': 'You’ve reached the maximum number of online resources. Take one offline to add this one.',
   'Cette ressource est trop lourde pour être mise en ligne.': 'This resource is too large to put online.',
-  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Sign in to your Zak account to create an online link.'
+  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Sign in to your Zak account to create an online link.',
+  'Un téléchargement est déjà en cours sur cette page.': 'A download is already running on this page.',
+  'Aucun fichier n’a pu être récupéré. La page a peut-être changé, ou ta session a expiré.': 'No file could be downloaded. The page may have changed, or your session may have expired.',
+  'Le téléchargement n’a pas marché.': 'The download didn’t work.',
+  'Je n’ai pas réussi à retrouver ces fichiers dans la page. Reformule ta demande, ou recharge la page.': 'I couldn’t find these files on the page. Rephrase your request, or reload the page.',
+  'Ces fichiers sont trop lourds pour être téléchargés ensemble.': 'These files are too large to download together.'
 }

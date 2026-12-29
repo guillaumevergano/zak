@@ -8,6 +8,7 @@ import {
   type AiProviderConfig,
   type AiSidebarState
 } from '@shared/ai'
+import { visibleAnswer } from '@shared/aiActions'
 import { isWebContextTab } from '@shared/aiMentions'
 import { locale, t } from '@shared/i18n'
 import type { TabId } from '@shared/types'
@@ -15,6 +16,7 @@ import { useAiStore } from '../../store/useAiStore'
 import { selectActiveTab, useBrowserStore } from '../../store/useBrowserStore'
 import { ToolIcon } from '../../tools/icons'
 import { IconButton, ToolButton } from '../../tools/ui'
+import { AiActionCard } from './AiActionCard'
 import { AiComposer, AiTabIcon } from './AiComposer'
 import { AiHistoryView } from './AiHistoryView'
 import { AiSettingsView } from './AiSettingsView'
@@ -364,7 +366,8 @@ const ChatMessage = memo(function ChatMessage({ message }: { message: AiMessage 
 
   return (
     <article aria-label={t('Réponse de l’assistant')} className="min-w-0 text-[13px] leading-relaxed">
-      <MarkdownMessage content={message.content} reasoning={message.reasoning} />
+      <MarkdownMessage content={visibleAnswer(message.content)} reasoning={message.reasoning} />
+      {message.action && <AiActionCard messageId={message.id} action={message.action} />}
       {message.status === 'streaming' && (
         <p role="status" className="mt-2 flex items-center gap-1.5 text-[11px] text-cream-sub">
           <span className="size-1.5 rounded-full bg-iris motion-safe:animate-pulse" aria-hidden />

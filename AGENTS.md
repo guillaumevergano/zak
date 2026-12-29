@@ -123,6 +123,11 @@ All three checks must pass before you finish.
   only in private windows), explicit active-tab sharing toggle, `@` mention multi-tab autocomplete,
   isolated-world page extraction (`AI_EXTRACT_WORLD_ID = 2005`, hidden elements skipped, internal
   pages blocked), and per-request nonce prompt-injection fencing.
+- The assistant can download a page's documents (`src/shared/aiActions.ts`, `src/main/ai/pageLinks.ts`,
+  `src/main/ai/PageDownloader.ts`): the model gets a numbered list of the page's links and buttons and
+  ends its answer with a `zak-download` block; Zak checks it, shows the page's own labels in a card, and
+  nothing runs before the user clicks « Télécharger ». Documents only (extension allowlist, never an HTML
+  page), 100 files at most. No other page action: keep the confirmation if you add one.
 - Automatic release notes (`src/main/updates/Updater.ts`, `src/shared/updates.ts`, `zak://updates`):
   bundles `release-notes/*.md` via `virtual:release-notes` for offline fallback and previous-version
   history, merges with GitHub Releases, opens `zak://updates/?updated=1` automatically once per

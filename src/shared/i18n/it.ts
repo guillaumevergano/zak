@@ -1205,5 +1205,22 @@ export const IT: Record<string, string> = {
   'Impossible de relire cette page. Ta copie est gardée telle quelle.': 'Impossibile rileggere questa pagina. La tua copia resta com’è.',
   'Tu as atteint le nombre maximum de ressources en ligne. Retires-en une pour ajouter celle-ci.': 'Hai raggiunto il numero massimo di risorse online. Togline una per aggiungere questa.',
   'Cette ressource est trop lourde pour être mise en ligne.': 'Questa risorsa è troppo pesante per essere messa online.',
-  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Accedi al tuo account Zak per creare un link online.'
+  'Connecte-toi à ton compte Zak pour créer un lien en ligne.': 'Accedi al tuo account Zak per creare un link online.',
+  'Un téléchargement est déjà en cours sur cette page.': 'C’è già un download in corso su questa pagina.',
+  'Aucun fichier n’a pu être récupéré. La page a peut-être changé, ou ta session a expiré.': 'Non è stato possibile scaricare nessun file. Forse la pagina è cambiata o la tua sessione è scaduta.',
+  'Le téléchargement n’a pas marché.': 'Il download non è riuscito.',
+  'Je n’ai pas réussi à retrouver ces fichiers dans la page. Reformule ta demande, ou recharge la page.': 'Non sono riuscito a trovare questi file nella pagina. Riformula la richiesta o ricarica la pagina.',
+  'Ces fichiers sont trop lourds pour être téléchargés ensemble.': 'Questi file sono troppo pesanti per essere scaricati insieme.',
+  'Téléchargement proposé': 'Download proposto',
+  '{n} fichier à télécharger': '{n} file da scaricare',
+  '{n} fichiers à télécharger': '{n} file da scaricare',
+  'Télécharger': 'Scarica',
+  'Téléchargement en cours': 'Download in corso',
+  '{done} sur {total}': '{done} di {total}',
+  'Arrêter': 'Interrompi',
+  '{n} fichier téléchargé': '{n} file scaricato',
+  '{n} fichiers téléchargés': '{n} file scaricati',
+  'Téléchargement annulé.': 'Download annullato.',
+  'La page n’est plus ouverte : refais ta demande.': 'La pagina non è più aperta: ripeti la richiesta.',
+  'Non récupérés : {files}': 'Non scaricati: {files}'
 }

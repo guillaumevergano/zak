@@ -63,11 +63,14 @@ turn this protection off in Settings → Security.
   cookies. A copy only leaves your computer when you click **Create an online link**: see the next
   section. An AI agent you connected can read them: see *AI agents* below.
 - **AI assistant** (the panel on the right): nothing is sent until you ask a question. Your question,
-  the conversation so far and the text of the pages shown as attached then go to the provider you
+  the conversation so far, and the text of the pages shown as attached with the names of their links and
+  buttons (folded ones too), then go to the provider you
   chose, through its own command-line tool and your own account: OpenAI (ChatGPT / Codex), or Google
   (Gemini) in Zak 0.4.0 and 0.4.1. Their privacy policies apply. The page you're on is attached by default, except in
   private windows; one click in the panel leaves it out. Conversations are kept in your profile folder, and you
-  can delete them in the panel; those of private windows stay in memory only.
+  can delete them in the panel; those of private windows stay in memory only. When you ask it to download
+  a page's documents, Zak fetches them from the site itself once you confirm; the files are not sent to
+  the provider.
 
 ## Zak account, shared videos and online resources
 

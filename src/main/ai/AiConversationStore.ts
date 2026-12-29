@@ -8,10 +8,11 @@ import {
   type AiProviderId,
   type AiTabContextRef
 } from '@shared/ai'
+import type { AiDownloadAction } from '@shared/aiActions'
 import type { Db } from '../store/db'
 
 export type AiConversationPatch = Partial<Pick<AiConversationSummary, 'title' | 'providerId' | 'model' | 'updatedAt'>>
-export type AiMessagePatch = Partial<Pick<AiMessage, 'content' | 'reasoning' | 'contextTabs' | 'status' | 'error'>>
+export type AiMessagePatch = Partial<Pick<AiMessage, 'content' | 'reasoning' | 'contextTabs' | 'status' | 'error' | 'action'>>
 
 /**
  * Where a window's assistant conversations live: SQLite for normal windows, memory for a private
@@ -58,6 +59,7 @@ interface MessageRow {
   status: string
   error: string | null
   created_at: number
+  action: string | null
 }
 
 const toSummary = (r: ConversationRow): AiConversationSummary => ({
@@ -78,6 +80,14 @@ function parseTabs(json: string): AiTabContextRef[] {
   }
 }
 
+function parseAction(json: string | null): AiDownloadAction | null {
+  try {
+    return json ? (JSON.parse(json) as AiDownloadAction) : null
+  } catch {
+    return null
+  }
+}
+
 const toMessage = (r: MessageRow): AiMessage => ({
   id: r.id,
   conversationId: r.conversation_id,
@@ -89,7 +99,8 @@ const toMessage = (r: MessageRow): AiMessage => ({
   model: r.model,
   status: MESSAGE_STATUSES.includes(r.status as AiMessageStatus) ? (r.status as AiMessageStatus) : 'done',
   error: r.error,
-  createdAt: r.created_at
+  createdAt: r.created_at,
+  action: parseAction(r.action)
 })
 
 /** Normal windows: the conversations survive a restart (migration 13). */
@@ -108,11 +119,13 @@ export class SqliteAiConversationStore implements AiChatRepository {
       clear: db.prepare('DELETE FROM ai_conversations'),
       clearSince: db.prepare<[number]>('DELETE FROM ai_conversations WHERE updated_at >= ?'),
       touch: db.prepare<[number, string]>('UPDATE ai_conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?'),
-      addMessage: db.prepare<[string, string, string, string, string | null, string, string | null, string | null, string, string | null, number]>(
-        `INSERT INTO ai_messages (id, conversation_id, role, content, reasoning, context_tabs, provider_id, model, status, error, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      addMessage: db.prepare<[string, string, string, string, string | null, string, string | null, string | null, string, string | null, number, string | null]>(
+        `INSERT INTO ai_messages (id, conversation_id, role, content, reasoning, context_tabs, provider_id, model, status, error, created_at, action)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ),
-      interrupted: db.prepare("UPDATE ai_messages SET status = 'cancelled' WHERE status = 'streaming'")
+      interrupted: db.prepare("UPDATE ai_messages SET status = 'cancelled' WHERE status = 'streaming'"),
+      // The page they were about is gone: they can't run any more.
+      expired: db.prepare("UPDATE ai_messages SET action = json_set(action, '$.status', 'expired') WHERE action IS NOT NULL AND json_extract(action, '$.status') IN ('proposed', 'running')")
     }
   }
 
@@ -156,7 +169,7 @@ export class SqliteAiConversationStore implements AiChatRepository {
 
   addMessage(m: AiMessage): void {
     this.db.transaction(() => {
-      this.stmt.addMessage.run(m.id, m.conversationId, m.role, m.content, m.reasoning, JSON.stringify(m.contextTabs), m.providerId, m.model, m.status, m.error, m.createdAt)
+      this.stmt.addMessage.run(m.id, m.conversationId, m.role, m.content, m.reasoning, JSON.stringify(m.contextTabs), m.providerId, m.model, m.status, m.error, m.createdAt, m.action ? JSON.stringify(m.action) : null)
       this.stmt.touch.run(m.createdAt, m.conversationId)
     })()
   }
@@ -167,7 +180,8 @@ export class SqliteAiConversationStore implements AiChatRepository {
       ['reasoning', patch.reasoning],
       ['context_tabs', patch.contextTabs && JSON.stringify(patch.contextTabs)],
       ['status', patch.status],
-      ['error', patch.error]
+      ['error', patch.error],
+      ['action', patch.action && JSON.stringify(patch.action)]
     ]
     const given = columns.filter(([, value]) => value !== undefined)
     if (given.length === 0) return
@@ -176,6 +190,7 @@ export class SqliteAiConversationStore implements AiChatRepository {
 
   markInterrupted(): void {
     this.stmt.interrupted.run()
+    this.stmt.expired.run()
   }
 }
 

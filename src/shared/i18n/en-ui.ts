@@ -1042,5 +1042,17 @@ export const EN_UI: Record<string, string> = {
   'Déjà dans tes ressources': 'Already in your resources',
   'Ressource enregistrée': 'Resource saved',
   '{host} : seule l’adresse est gardée, la page n’a pas pu être lue.': '{host}: only the address is kept, the page couldn’t be read.',
-  'La suppression n’a pas marché.': 'It couldn’t be deleted.'
+  'La suppression n’a pas marché.': 'It couldn’t be deleted.',
+  'Téléchargement proposé': 'Suggested download',
+  '{n} fichier à télécharger': '{n} file to download',
+  '{n} fichiers à télécharger': '{n} files to download',
+  'Télécharger': 'Download',
+  'Téléchargement en cours': 'Downloading',
+  '{done} sur {total}': '{done} of {total}',
+  'Arrêter': 'Stop',
+  '{n} fichier téléchargé': '{n} file downloaded',
+  '{n} fichiers téléchargés': '{n} files downloaded',
+  'Téléchargement annulé.': 'Download cancelled.',
+  'La page n’est plus ouverte : refais ta demande.': 'The page is no longer open: ask again.',
+  'Non récupérés : {files}': 'Not downloaded: {files}'
 }
