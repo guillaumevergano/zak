@@ -688,8 +688,8 @@ export const EN_UI: Record<string, string> = {
   'Traduire ce que tu lis en': 'Translate what you read into',
   'Sélectionne un texte puis clic droit. Dans un champ où tu écris, il est remplacé par sa traduction (⌘Z pour revenir) ; ailleurs, elle s’affiche dans une bulle. Le texte est envoyé à Google Traduction uniquement à ta demande.': 'Select some text, then right-click. In a field you are writing in, it is replaced by its translation (⌘Z to undo); elsewhere, the translation shows in a bubble. The text is sent to Google Translate only when you ask.',
   'Une couleur au pixel près, et la charte graphique d’un site.': 'A color to the pixel, and a site’s brand kit.',
-  'Afficher la pipette dans la barre latérale': 'Show the eyedropper in the sidebar',
-  'Afficher la charte graphique dans la barre latérale': 'Show the brand kit in the sidebar',
+  'Icône de la pipette': 'Eyedropper icon',
+  'Icône de la charte graphique': 'Brand kit icon',
   'La pipette prend une couleur n’importe où sur l’écran ; la palette lit les couleurs, les polices et les styles du site ouvert. Tout reste sur ton ordinateur.': 'The eyedropper picks a color anywhere on the screen; the palette reads the colors, fonts and styles of the open site. Everything stays on your computer.',
   'Raccourci': 'Shortcut',
   'Aujourd’hui': 'Today',
@@ -848,7 +848,7 @@ export const EN_UI: Record<string, string> = {
   'Dans la barre': 'In the bar',
   'Aucune icône affichée.': 'No icons shown.',
   'Icônes dans la barre, dans l’ordre': 'Icons in the bar, in order',
-  'Glisse une icône pour changer l’ordre. Afficher ou masquer une icône, ou la remplacer par un emoji ou une image : réglages de son extension, ci-dessous.': 'Drag an icon to change the order. To show or hide an icon, or replace it with an emoji or an image: its extension’s settings, below.',
+  'Glisse une icône pour changer l’ordre. Pour la remplacer par un emoji ou une image : réglages de son extension, ci-dessous (une extension Chrome peut aussi y être masquée).': 'Drag an icon to change the order. To replace it with an emoji or an image: its extension’s settings, below (a Chrome extension can also be hidden there).',
   'Déplacer {name}': 'Move {name}',
 
   // internal/updates.tsx: zak://updates

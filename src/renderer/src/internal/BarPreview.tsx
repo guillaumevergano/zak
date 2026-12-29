@@ -18,7 +18,7 @@ export interface BarItem {
  * Réglages → Extensions: drag one (or Space then the arrows) to change the order. Which ones are
  * shown and their icon are set in each extension's own settings, below.
  */
-export function BarPreview(props: { items: BarItem[]; bar: ExtensionBarSettings; onChange: (bar: ExtensionBarSettings) => void }): JSX.Element {
+export function BarPreview(props: { items: BarItem[]; bar: ExtensionBarSettings; onChange: (bar: ExtensionBarSettings) => void; hint?: string }): JSX.Element {
   const ordered = orderExtensions(props.items, props.bar)
   const ids = ordered.map((item) => item.id)
   const shown = ordered.filter((item) => !props.bar.hidden.includes(item.id))
@@ -52,7 +52,7 @@ export function BarPreview(props: { items: BarItem[]; bar: ExtensionBarSettings;
         )}
       </div>
       <p className="m-0 mt-1.5 text-[11px] text-cream-sub">
-        {t('Glisse une icône pour changer l’ordre. Afficher ou masquer une icône, ou la remplacer par un emoji ou une image : réglages de son extension, ci-dessous.')}
+        {props.hint ?? t('Glisse une icône pour changer l’ordre. Pour la remplacer par un emoji ou une image : réglages de son extension, ci-dessous (une extension Chrome peut aussi y être masquée).')}
       </p>
     </div>
   )

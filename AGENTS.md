@@ -93,9 +93,9 @@ All three checks must pass before you finish.
   (`virtual:cookies-content`) and installed through CDP in an isolated world of every frame; it has
   no icon and no menu item. A route called by an internal page must also be listed in
   `INTERNAL_API_ROUTES` (`src/shared/ipc.ts`), or the call is refused.
-  Being on and having an icon are separate: any extension or tool that is on can have its icon in
-  the sidebar or not (`extensionBar.hidden`, tools as `zak:<tool>`; « Couleurs » has two,
-  `zak:colors` and `zak:brand`), and works either way. A shown icon can be replaced, as for a
+  A tool that is on always shows its icon in the bar (`zak:<tool>`; « Couleurs » has two, `zak:colors`
+  and `zak:brand`), except « Traduction » and « Cookies », which never have one. A Chrome extension
+  can hide its icon (`extensionBar.hidden`) and still works. An icon can be replaced, as for a
   favorite, by an emoji or an image of one's own (`extensionBar.icons`: id → emoji or data: URL).
   Their order is set by dragging them in the preview of the bar at the head of Réglages → Extensions
   (`BarPreview.tsx`); they also show while the sidebar is collapsed.

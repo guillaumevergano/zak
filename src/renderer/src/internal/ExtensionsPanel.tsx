@@ -307,8 +307,8 @@ function Pair(props: { label: ReactNode; htmlFor?: string; children: ReactNode }
 }
 
 /**
- * The icon in the sidebar, apart from being on (an extension works without its icon: right click,
- * shortcuts); shown, it can be changed for an emoji or an image.
+ * The icon in the bar, which can be changed for an emoji or an image. A Chrome extension can also
+ * go without (it still works: right click, shortcuts); a Zak tool that is on always shows its own.
  */
 function SidebarIcon(props: {
   choice: IconChoice | null
@@ -322,11 +322,13 @@ function SidebarIcon(props: {
   const tool = barToolOf(choice.id)
   return (
     <>
-      <Pair label={props.label ?? t('Afficher dans la barre latérale')}>
-        <Switch testId="extension-icon-shown" label={t('Icône de {name} dans la barre latérale', { name })} on={choice.shown} onChange={choice.onChange} />
-      </Pair>
-      {choice.shown && (
-        <Pair label={t('Icône')}>
+      {!tool && (
+        <Pair label={t('Afficher dans la barre latérale')}>
+          <Switch testId="extension-icon-shown" label={t('Icône de {name} dans la barre latérale', { name })} on={choice.shown} onChange={choice.onChange} />
+        </Pair>
+      )}
+      {(tool || choice.shown) && (
+        <Pair label={props.label ?? t('Icône')}>
           <IconPicker flat icon={choice.icon} onIcon={choice.onIcon} name={name} fallback={tool ? <ActionIcon action={tool} size={20} /> : props.fallback} className="items-end" />
         </Pair>
       )}
@@ -415,14 +417,13 @@ function ExtensionRow(props: { ext: ExtensionInfo; run: (action: Promise<unknown
 const BAR_TOOL_NAMES: Record<ToolAction, () => string> = {
   screenshot: () => t('Capture d’écran'),
   record: () => t('Enregistrement de l’écran'),
-  translate: () => t('Traduction'),
   colors: () => t('Pipette'),
   brand: () => t('Charte graphique'),
   resources: () => t('Ressources')
 }
 
 /** What can be in the bar: the icons of the tools switched on, then the Chrome extensions switched on. */
-function barItems(tools: ToolsSettings, extensions: ExtensionInfo[]): BarItem[] {
+export function barItems(tools: ToolsSettings, extensions: ExtensionInfo[]): BarItem[] {
   return [
     ...toolActions(enabledTools(tools)).map((action) => ({ id: toolBarId(action), name: BAR_TOOL_NAMES[action](), own: <ActionIcon action={action} size={22} /> })),
     ...extensions
@@ -491,7 +492,6 @@ function ZakTools({ tools, setTools, icon }: { tools: ToolsSettings; setTools: (
           enabled={translate.enabled}
           onToggle={(enabled) => setTranslate({ enabled })}
         >
-          <SidebarIcon choice={icon(toolBarId('translate'))} name={t('Traduction')} />
           <Pair label={t('Traduire ce que tu lis en')} htmlFor="translate-target">
             <select id="translate-target" value={translate.target} onChange={(e) => setTranslate({ target: e.target.value })} className={selectClass}>
               <option value="">{t('Langue de Zak ({language})', { language: languageName(lang, lang, false) })}</option>
@@ -514,8 +514,8 @@ function ZakTools({ tools, setTools, icon }: { tools: ToolsSettings; setTools: (
           enabled={colors.enabled}
           onToggle={(enabled) => void callInternal('extensions/setColors', { enabled }).then(setTools)}
         >
-          <SidebarIcon choice={icon(toolBarId('colors'))} name={t('Couleurs')} label={t('Afficher la pipette dans la barre latérale')} />
-          <SidebarIcon choice={icon(toolBarId('brand'))} name={t('Charte graphique')} label={t('Afficher la charte graphique dans la barre latérale')} />
+          <SidebarIcon choice={icon(toolBarId('colors'))} name={t('Pipette')} label={t('Icône de la pipette')} />
+          <SidebarIcon choice={icon(toolBarId('brand'))} name={t('Charte graphique')} label={t('Icône de la charte graphique')} />
           <Pair label={t('Copier les couleurs en')} htmlFor="colors-format">
             <select
               id="colors-format"

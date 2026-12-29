@@ -2,7 +2,7 @@ import { bugReportUrl, HELP_URLS } from '../support/report'
 import { t } from '@shared/i18n'
 import type { ProfileInfo } from '@shared/types'
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
-import { DOWNLOADS_PAGE_URL, EXTENSIONS_SETTINGS_URL, HISTORY_PAGE_URL, PASSWORDS_PAGE_URL, SETTINGS_PAGE_URL } from '@shared/ipc'
+import { DOWNLOADS_PAGE_URL, EXTENSIONS_SETTINGS_URL, HISTORY_PAGE_URL, PASSWORDS_PAGE_URL, SETTINGS_PAGE_URL, WELCOME_PAGE_URL } from '@shared/ipc'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 import type { FindController } from '../find/FindController'
 import type { ZoomController } from '../tabs/zoom'
@@ -308,6 +308,7 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
       label: t('Aide'),
       submenu: [
         { label: t('Site de Zak'), click: () => windows.focusedNormal().tabs.create(HELP_URLS.site) },
+        { label: t('Premiers pas avec Zak'), click: () => windows.focusedNormal().tabs.create(WELCOME_PAGE_URL) },
         { label: t('Nouveautés de Zak'), click: () => updater.showNotes() },
         { label: t('Signaler un problème…'), click: () => windows.focusedNormal().tabs.create(bugReportUrl()) },
         { label: t('Confidentialité'), click: () => windows.focusedNormal().tabs.create(HELP_URLS.privacy) }

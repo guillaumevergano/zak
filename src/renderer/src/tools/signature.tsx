@@ -97,7 +97,7 @@ export function SignatureIcon({ tool, size = 24 }: { tool: SignatureIconName; si
 }
 
 /** The drawing of each sidebar action: the eyedropper has its own, the brand kit has the tool's. */
-const ACTION_ICONS: Record<ToolAction, SignatureIconName> = { screenshot: 'screenshot', record: 'record', translate: 'translate', colors: 'pipette', brand: 'colors', resources: 'resources' }
+const ACTION_ICONS: Record<ToolAction, SignatureIconName> = { screenshot: 'screenshot', record: 'record', colors: 'pipette', brand: 'colors', resources: 'resources' }
 
 /** The icon of a tool's sidebar action, while the user hasn't chosen another. */
 export function ActionIcon({ action, size = 24 }: { action: ToolAction; size?: number }): JSX.Element {

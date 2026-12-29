@@ -122,10 +122,10 @@
     },
     "extensionBar": {
       "type": "object",
-      "description": "Extension icons shown at the top of the sidebar, Zak tools included (ids zak:screenshot, zak:translate). An extension or tool without an icon keeps working.",
+      "description": "Extension icons shown at the top of the sidebar, Zak tools included (ids zak:screenshot, zak:record, zak:colors, zak:brand, zak:resources). A Chrome extension without an icon keeps working.",
       "properties": {
         "order": { "type": "array", "items": { "type": "string" }, "description": "Extension or tool ids, left to right." },
-        "hidden": { "type": "array", "items": { "type": "string" }, "description": "Extension or tool ids whose icon stays out of the sidebar." },
+        "hidden": { "type": "array", "items": { "type": "string" }, "description": "Chrome extension ids whose icon stays out of the sidebar. Zak tools are ignored here: one that is on always shows its icon." },
         "icons": {
           "type": "object",
           "additionalProperties": { "type": "string" },

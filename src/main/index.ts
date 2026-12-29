@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, components, dialog, ipcMain, nativeTheme, shell, webContents, type IpcMainInvokeEvent } from 'electron'
 import { DOWNLOADS_PAGE_URL, NEWTAB_PAGE_URL, SETTINGS_PAGE_URL, UPDATES_PAGE_URL, WELCOME_PAGE_URL, type InvokeChannel, type InvokeChannels, type SendChannel, type SendChannels } from '@shared/ipc'
 import type { GeneralSettings, McpState } from '@shared/types'
-import { resolveLang, setLang, t, type LangSetting } from '@shared/i18n'
+import { getLang, resolveLang, setLang, t, type LangSetting } from '@shared/i18n'
 import { chromeUserAgent, identitySettled } from './userAgent'
 import { SessionManager } from './sessions/SessionManager'
 import { WindowManager } from './windows/WindowManager'
@@ -270,7 +270,6 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
     else if (tool === 'colors') void colorTool.pick(handle)
     else if (tool === 'brand') void colorTool.scan(handle)
     else if (tool === 'resources') void resourceTool.savePage(handle)
-    else translateTool.translatePage(handle)
   })
   handle('colors:copy', (_e, hex, format) => colorTool.copy(hex, format))
   handle('colors:setFavorite', (_e, id, favorite) => colorTool.setFavorite(id, favorite))
@@ -633,6 +632,34 @@ app.whenReady().then(async () => {
     const pages = withHistory ? history.importVisits(readChromiumHistory(profile)) : 0
     return { ...added, pages }
   }
+  const importBookmarksFile = async (): Promise<{ favorites: number; folders: number } | null> => {
+    const result = await dialog.showOpenDialog({
+      title: t('Importer des favoris'),
+      properties: ['openFile'],
+      filters: [{ name: t('Favoris (HTML)'), extensions: ['html', 'htm'] }]
+    })
+    return result.canceled || !result.filePaths[0] ? null : sidebar.importBookmarks(result.filePaths[0])
+  }
+  const passwordApi = passwordRoutes(passwordStore)
+  /**
+   * The language picked on the welcome page. The interface gets its language when a window is made:
+   * with the welcome page alone, a new window takes the place of this one, in that language. With
+   * other tabs open, nothing moves: it applies at the next launch, like in the settings.
+   */
+  const setWelcomeLanguage = (language: GeneralSettings['language']): { now: boolean } => {
+    settings.setGeneral({ language })
+    const chosen = resolveLang(language, app.getLocale())
+    const [handle, ...others] = windows.all()
+    if (!handle || others.length > 0 || handle.private || handle.tabs.getState().tabs.length !== 1) return { now: chosen === getLang() }
+    if (chosen === getLang()) return { now: true }
+    setLang(chosen)
+    refreshMenu()
+    const next = windows.create([WELCOME_PAGE_URL], { bounds: handle.window.getBounds() })
+    next.window.once('show', () => {
+      if (!handle.window.isDestroyed()) handle.window.close()
+    })
+    return { now: true }
+  }
   /** zak://downloads routes, for the session the page belongs to (private windows: their own list). */
   const downloadRoutes = (ses: Electron.Session) =>
     ({
@@ -725,14 +752,7 @@ app.whenReady().then(async () => {
     }),
     'settings/listExtensions': async () => ({ tools: enabledTools(settings.getTools()), extensions: await extensions.list() }),
     'settings/setExtensionBar': (bar) => settings.setExtensionBar(bar),
-    'settings/importBookmarks': async () => {
-      const result = await dialog.showOpenDialog({
-        title: t('Importer des favoris'),
-        properties: ['openFile'],
-        filters: [{ name: t('Favoris (HTML)'), extensions: ['html', 'htm'] }]
-      })
-      return result.canceled || !result.filePaths[0] ? null : sidebar.importBookmarks(result.filePaths[0])
-    },
+    'settings/importBookmarks': importBookmarksFile,
     'settings/mcp': () => mcpState(),
     'settings/mcpTools': () => zakMcp.tools(),
     'settings/setMcp': async ({ enabled }) => {
@@ -800,14 +820,18 @@ app.whenReady().then(async () => {
     'welcome/state': () => ({
       sources: importBrowsers().map((b) => ({ id: b.id, browser: b.name })),
       defaultBrowser: defaultBrowserStatus(),
-      language: settings.getGeneral().language
+      language: settings.getGeneral().language,
+      searchEngine: settings.getGeneral().searchEngine
     }),
     'welcome/importProfiles': ({ browser }) => importProfiles(browser),
     'welcome/openFilesPrivacy': () => openFilesPrivacy(),
-    'welcome/importFrom': ({ profile }) => importProfile(profile, true, true),
+    'welcome/importFrom': ({ profile, bookmarks, history: withHistory }) => importProfile(profile, bookmarks, withHistory),
+    'welcome/importBookmarks': importBookmarksFile,
+    'welcome/importPasswords': passwordApi['passwords/import'],
     'welcome/makeDefaultBrowser': () => makeDefaultBrowser(),
-    'welcome/setLanguage': ({ language }) => {
-      settings.setGeneral({ language })
+    'welcome/setLanguage': ({ language }) => setWelcomeLanguage(language),
+    'welcome/setSearchEngine': ({ searchEngine }) => {
+      settings.setGeneral({ searchEngine })
       return null
     },
     // Réglages → « Barre latérale réduite »: the window the settings are open in.
@@ -878,7 +902,7 @@ app.whenReady().then(async () => {
       session.reopenPrevious()
       return null
     },
-    ...passwordRoutes(passwordStore),
+    ...passwordApi,
     'error/proceed': ({ url }) => {
       safeBrowsing.allow(url)
       return null

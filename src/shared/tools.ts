@@ -11,14 +11,15 @@ export const ZAK_TOOL_IDS: readonly ZakToolId[] = ['screenshot', 'record', 'tran
 
 /**
  * What a sidebar icon of a tool does: most tools have one, « Couleurs » two (the eyedropper, and
- * reading the site's brand kit), « Cookies » none (it works on its own).
+ * reading the site's brand kit), « Traduction » and « Cookies » none (the first is used on a
+ * selection, by right-click; the second works on its own). A tool that is on always shows its icon.
  */
-export type ToolAction = Exclude<ZakToolId, 'cookies'> | 'brand'
+export type ToolAction = Exclude<ZakToolId, 'cookies' | 'translate'> | 'brand'
 
 const TOOL_ACTIONS: Record<ZakToolId, ToolAction[]> = {
   screenshot: ['screenshot'],
   record: ['record'],
-  translate: ['translate'],
+  translate: [],
   colors: ['colors', 'brand'],
   resources: ['resources'],
   cookies: []

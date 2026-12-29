@@ -145,7 +145,7 @@ export interface InvokeChannels {
   'tools:translate': { args: [text: string, target: string, chosen: boolean]; result: { text: string; source: string; target: string } }
   /** From the capture mode: takes the screenshot (`rect`, in the page's coordinates, for a region). */
   'tools:screenshot': { args: [mode: ScreenshotMode, rect?: Rect]; result: void }
-  /** A Zak tool's icon in the sidebar: the screenshot picker, the page translated, the eyedropper… */
+  /** A Zak tool's icon in the sidebar: the screenshot picker, the eyedropper… */
   'tools:run': { args: [tool: ToolAction]; result: void }
   /** « Couleurs » (CLAUDE.md §6.8), its thumbnail: copies a color in `format`. */
   'colors:copy': { args: [hex: string, format: ColorFormat]; result: void }
@@ -679,13 +679,24 @@ export interface InternalApiRoutes {
   'passwords/remove': { body: { id: string }; result: SavedLogin[] }
   'passwords/import': { body: null; result: { count: number } | null }
   'passwords/export': { body: null; result: { count: number } | null }
-  /** zak://welcome, shown at the first launch: same actions as the settings. */
-  'welcome/state': { body: null; result: { sources: ImportSource[]; defaultBrowser: DefaultBrowserStatus; language: GeneralSettings['language'] } }
+  /** zak://welcome, the steps of the first launch: same actions as the settings. */
+  'welcome/state': {
+    body: null
+    result: { sources: ImportSource[]; defaultBrowser: DefaultBrowserStatus; language: GeneralSettings['language']; searchEngine: GeneralSettings['searchEngine'] }
+  }
   'welcome/importProfiles': { body: { browser: string }; result: ImportProfiles }
   'welcome/openFilesPrivacy': { body: null; result: null }
-  'welcome/importFrom': { body: { profile: string }; result: { favorites: number; folders: number; pages: number } }
+  'welcome/importFrom': {
+    body: { profile: string; bookmarks: boolean; history: boolean }
+    result: { favorites: number; folders: number; pages: number }
+  }
+  /** Favorites from a file (Safari, Firefox…), then passwords from a CSV; null: cancelled. */
+  'welcome/importBookmarks': { body: null; result: { favorites: number; folders: number } | null }
+  'welcome/importPasswords': { body: null; result: { count: number } | null }
   'welcome/makeDefaultBrowser': { body: null; result: DefaultBrowserStatus }
-  'welcome/setLanguage': { body: { language: GeneralSettings['language'] }; result: null }
+  /** `now`: the window comes back in that language at once; else at the next launch (other tabs are open). */
+  'welcome/setLanguage': { body: { language: GeneralSettings['language'] }; result: { now: boolean } }
+  'welcome/setSearchEngine': { body: { searchEngine: GeneralSettings['searchEngine'] }; result: null }
   /** zak://appearance: Zak's colors and fonts, the theme, the layout; everything applies at once. */
   'appearance/get': { body: null; result: AppearanceState }
   'appearance/set': { body: AppearancePatch; result: Appearance }
@@ -813,8 +824,11 @@ export const INTERNAL_API_ROUTES = [
   'welcome/importProfiles',
   'welcome/openFilesPrivacy',
   'welcome/importFrom',
+  'welcome/importBookmarks',
+  'welcome/importPasswords',
   'welcome/makeDefaultBrowser',
   'welcome/setLanguage',
+  'welcome/setSearchEngine',
   'appearance/get',
   'appearance/set',
   'appearance/reset',
