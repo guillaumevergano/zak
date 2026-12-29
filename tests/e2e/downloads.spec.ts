@@ -76,3 +76,53 @@ test('zak://downloads keeps the history across launches; a download from a malwa
     server.close()
   }
 })
+
+test('a tab opened only for a download closes, back to the page it came from', async () => {
+  const { server, origin } = await serve((req, res) => {
+    if (req.url?.startsWith('/file')) {
+      // `inline`: shown in the tab, which stays.
+      res.setHeader('Content-Type', 'application/pdf')
+      if (!req.url.includes('inline')) res.setHeader('Content-Disposition', `attachment; filename="${req.url.slice(6)}.pdf"`)
+      return res.end('%PDF-1.4')
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    if (req.url === '/thanks') return res.end('<title>Merci</title><script>setTimeout(() => (location.href = "/file/late"), 200)</script>')
+    res.end(`<title>Factures</title>
+      <a id="link" href="/file/link" target="_blank">PDF</a><a id="inline" href="/file/inline" target="_blank">Voir</a><a id="thanks" href="/thanks" target="_blank">Page</a>
+      <form action="/file/form" method="post" target="_blank"><button id="form">PDF</button></form>
+      <button id="popup" onclick="window.open('/file/popup', '', 'width=400,height=300')">PDF</button>`)
+  })
+  const { app, chrome, profile } = await launch('download-tab')
+  const saved = (name: string): Promise<void> => expect.poll(() => existsSync(join(profile, 'Downloads', `${name}.pdf`))).toBe(true)
+  const windows = (): Promise<number> => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
+  try {
+    await visit(chrome, `${origin}/`)
+    await expect.poll(() => activeTabTitle(chrome)).toBe('Factures')
+    // A tab on its right: the one that must show again is the page of the link, not the next one.
+    const page = await pageAt(app, `${origin}/`)
+    await page.click('#thanks')
+    await saved('late')
+    // It showed a page before downloading: it stays.
+    await expect(chrome.getByTestId('tab')).toHaveCount(2)
+    await chrome.getByTestId('tab').first().click()
+
+    for (const name of ['link', 'form']) {
+      await page.click(`#${name}`)
+      await saved(name)
+      await expect(chrome.getByTestId('tab')).toHaveCount(2)
+      await expect.poll(() => activeTabTitle(chrome)).toBe('Factures')
+    }
+    await page.click('#popup')
+    await saved('popup')
+    await expect.poll(windows).toBe(1)
+
+    await page.click('#inline')
+    await expect(chrome.getByTestId('tab')).toHaveCount(3)
+    await chrome.waitForTimeout(500)
+    await expect(chrome.getByTestId('tab')).toHaveCount(3)
+  } finally {
+    await forceClose(app)
+    server.closeAllConnections()
+    server.close()
+  }
+})

@@ -72,14 +72,23 @@ export class DownloadsManager {
     if (persisted) this.persisted.add(ses)
     ses.on('will-download', (event, item, wc) => {
       const claim = wc ? this.claims.get(wc) : undefined
-      if (!claim) return this.start(ses, event, item)
+      if (!claim) return this.start(ses, event, item, wc)
       if (!item.getURLChain().some((url) => this.options.isDangerous(url))) return claim(item)
       event.preventDefault()
       claim(null)
     })
   }
 
-  private start(ses: Session, event: Electron.Event, item: DownloadItem): void {
+  private start(ses: Session, event: Electron.Event, item: DownloadItem, wc: WebContents | undefined): void {
+    // The tab opened only for this file goes away, once the save dialog (its child) is answered.
+    let left = false
+    const leaveTab = (): void => {
+      if (left || !wc) return
+      left = true
+      setImmediate(() => {
+        if (!wc.isDestroyed()) for (const handle of this.windows.all()) handle.tabs.closeAfterDownload(wc)
+      })
+    }
     const info: DownloadInfo = {
       id: randomUUID(),
       filename: item.getFilename(),
@@ -100,6 +109,7 @@ export class DownloadsManager {
       this.entries.unshift(entry)
       this.record(entry, Date.now())
       this.push()
+      leaveTab()
       return
     }
 
@@ -108,6 +118,7 @@ export class DownloadsManager {
     else {
       item.setSavePath(target)
       info.path = target
+      leaveTab()
     }
     this.entries.unshift(entry)
     this.record(entry)
@@ -117,11 +128,13 @@ export class DownloadsManager {
       info.receivedBytes = item.getReceivedBytes()
       info.totalBytes = item.getTotalBytes()
       this.takePath(entry)
+      if (info.path !== '') leaveTab()
       this.schedulePush()
     })
     item.once('done', (_e, state) => {
       info.receivedBytes = item.getReceivedBytes()
       this.takePath(entry)
+      leaveTab()
       // Save dialog cancelled: as if nothing was downloaded.
       if (state === 'cancelled' && info.path === '') {
         this.forget(entry)
