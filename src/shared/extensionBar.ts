@@ -2,11 +2,12 @@ import type { ExtensionBarSettings } from './types'
 import type { ToolAction } from './tools'
 
 /**
- * Zak's tools share the bar with Chrome extensions (CLAUDE.md §6.8): same order, same « hidden »
- * list, under an id no Chrome extension can have (theirs are 32 letters a–p).
+ * Zak's tools share the bar with Chrome extensions (CLAUDE.md §6.8): same order, under
+ * an id no Chrome extension can have (theirs are 32 letters a–p). Theirs can be hidden; a tool that
+ * is on always shows its icon.
  */
 export const TOOL_BAR_PREFIX = 'zak:'
-const BAR_ACTIONS: readonly ToolAction[] = ['screenshot', 'record', 'translate', 'colors', 'brand']
+const BAR_ACTIONS: readonly ToolAction[] = ['screenshot', 'record', 'colors', 'brand', 'resources']
 export const toolBarId = (action: ToolAction): string => `${TOOL_BAR_PREFIX}${action}`
 export const barToolOf = (id: string): ToolAction | null => {
   const action = id.startsWith(TOOL_BAR_PREFIX) ? id.slice(TOOL_BAR_PREFIX.length) : ''
@@ -44,7 +45,7 @@ export function shownExtensions<T extends { id: string }>(items: T[], bar: Exten
   return orderExtensions(items, bar).filter((item) => !bar.hidden.includes(item.id))
 }
 
-/** Drops duplicates, anything that is not a string, and icons that are neither an emoji nor an image. */
+/** Drops duplicates, anything that is not a string, Zak's tools from the hidden ones, and icons that are neither an emoji nor an image. */
 export function normalizeExtensionBar(raw: Partial<ExtensionBarSettings> | undefined): ExtensionBarSettings {
   const ids = (value: unknown): string[] =>
     Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string' && v !== ''))] : []
@@ -52,5 +53,5 @@ export function normalizeExtensionBar(raw: Partial<ExtensionBarSettings> | undef
   if (raw?.icons && typeof raw.icons === 'object' && !Array.isArray(raw.icons)) {
     for (const [id, icon] of Object.entries(raw.icons)) if (id !== '' && validIcon(icon)) icons[id] = icon
   }
-  return { order: ids(raw?.order), hidden: ids(raw?.hidden), icons }
+  return { order: ids(raw?.order), hidden: ids(raw?.hidden).filter((id) => !id.startsWith(TOOL_BAR_PREFIX)), icons }
 }

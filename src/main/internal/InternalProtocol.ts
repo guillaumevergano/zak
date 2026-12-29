@@ -36,7 +36,7 @@ export function isInternalUrl(url: string): boolean {
  * nor navigate to these URLs (TabManager blocks renderer-initiated navigations to them).
  */
 /** Pages that show the panel of another page, and so call its routes (`/api/~<page>/<name>`). */
-const SHARED_ROUTES: Partial<Record<InternalPage, string[]>> = { settings: ['extensions'] }
+const SHARED_ROUTES: Partial<Record<InternalPage, string[]>> = { settings: ['extensions'], welcome: ['extensions', 'appearance'] }
 
 let newtabOverride: ((pathname: string) => Response | null) | null = null
 

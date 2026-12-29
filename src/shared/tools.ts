@@ -5,21 +5,23 @@
 
 import { COLOR_FORMATS, type ColorFormat } from './colors'
 
-export type ZakToolId = 'translate' | 'screenshot' | 'record' | 'colors' | 'cookies'
+export type ZakToolId = 'translate' | 'screenshot' | 'record' | 'colors' | 'resources' | 'cookies'
 
-export const ZAK_TOOL_IDS: readonly ZakToolId[] = ['screenshot', 'record', 'translate', 'colors', 'cookies']
+export const ZAK_TOOL_IDS: readonly ZakToolId[] = ['screenshot', 'record', 'translate', 'colors', 'resources', 'cookies']
 
 /**
  * What a sidebar icon of a tool does: most tools have one, « Couleurs » two (the eyedropper, and
- * reading the site's brand kit), « Cookies » none (it works on its own).
+ * reading the site's brand kit), « Traduction » and « Cookies » none (the first is used on a
+ * selection, by right-click; the second works on its own). A tool that is on always shows its icon.
  */
-export type ToolAction = Exclude<ZakToolId, 'cookies'> | 'brand'
+export type ToolAction = Exclude<ZakToolId, 'cookies' | 'translate'> | 'brand'
 
 const TOOL_ACTIONS: Record<ZakToolId, ToolAction[]> = {
   screenshot: ['screenshot'],
   record: ['record'],
-  translate: ['translate'],
+  translate: [],
   colors: ['colors', 'brand'],
+  resources: ['resources'],
   cookies: []
 }
 
@@ -71,6 +73,14 @@ export interface ColorsSettings {
   format: ColorFormat
 }
 
+/**
+ * « Ressources »: pages, posts and repositories kept with a copy of their content, tags and a note
+ * (zak://resources), which Claude reads through the MCP server. Online only when asked.
+ */
+export interface ResourcesSettings {
+  enabled: boolean
+}
+
 /** What Zak answers to a cookie banner. */
 export type CookieAction = 'reject' | 'accept'
 
@@ -92,6 +102,7 @@ export interface ToolsSettings {
   screenshot: ScreenshotSettings
   record: RecordSettings
   colors: ColorsSettings
+  resources: ResourcesSettings
   cookies: CookiesSettings
 }
 
@@ -100,6 +111,7 @@ export const DEFAULT_TOOLS: ToolsSettings = {
   screenshot: { enabled: true },
   record: { enabled: true, camera: true, cameraLabel: '', mic: true, micLabel: '', systemAudio: false },
   colors: { enabled: true, format: 'hex' },
+  resources: { enabled: true },
   cookies: { enabled: true, action: 'reject', exclude: [] }
 }
 
@@ -153,11 +165,12 @@ const isLanguage = (value: unknown): value is string => typeof value === 'string
 
 /** The file can be edited by hand: anything unknown falls back to the default. */
 export function normalizeTools(raw: unknown): ToolsSettings {
-  const { translate, screenshot, record, colors, cookies } = (raw ?? {}) as {
+  const { translate, screenshot, record, colors, resources, cookies } = (raw ?? {}) as {
     translate?: Partial<TranslateSettings>
     screenshot?: Partial<ScreenshotSettings>
     record?: Partial<RecordSettings>
     colors?: Partial<ColorsSettings>
+    resources?: Partial<ResourcesSettings>
     cookies?: Partial<CookiesSettings>
   }
   const id = (value: unknown): string => (typeof value === 'string' ? value.slice(0, 200) : '')
@@ -180,6 +193,7 @@ export function normalizeTools(raw: unknown): ToolsSettings {
       enabled: colors?.enabled !== false,
       format: COLOR_FORMATS.includes(colors?.format as ColorFormat) ? (colors!.format as ColorFormat) : 'hex'
     },
+    resources: { enabled: resources?.enabled !== false },
     cookies: {
       enabled: cookies?.enabled !== false,
       action: cookies?.action === 'accept' ? 'accept' : 'reject',

@@ -60,7 +60,8 @@ All three checks must pass before you finish.
   « Autoriser » on `zak://extensions` (sites and permissions shown; what was allowed is kept in
   `approvedExtensions`); a manifest that later asks for more unloads the extension until the user
   answers again. `get_extension_logs` returns load errors and the extension's console. The other MCP
-  tools never give the content of pages, the history, passwords or cookies: keep it that way.
+  tools never give the content of pages (but the copies the user kept in « Ressources »), the
+  history, passwords or cookies: keep it that way.
 - Zak's own tools (CLAUDE.md §6.8, `src/main/tools/`, `src/shared/tools.ts`) are built in, not
   Chrome extensions: each one has its switch under « Outils Zak » in Réglages → Extensions (`zak://settings#extensions`, the panel `ExtensionsPanel.tsx`, also shown alone on `zak://extensions`; their icons are the « Signature Zak » drawings of `tools/signature.tsx`, filled from the theme's color tokens) and its
   settings under `tools` in `config.json`. Switched off, a tool leaves nothing behind (no menu item,
@@ -80,15 +81,21 @@ All three checks must pass before you finish.
   anywhere on the screen (⌘⇧K; Electron has no EyeDropper API, so a picture of each screen is shown
   full screen with a magnifier) and the open site's brand kit (colors, fonts, text styles, buttons,
   logo, read from computed styles), kept in SQLite with history, favorites, folders and comments.
+  « Ressources » (`src/main/tools/ResourceTool.ts`, `resourceScript.ts`, `src/shared/resources.ts`,
+  page `zak://resources`, ⌘⇧S) keeps a page, an X post or a GitHub repo as Markdown with its
+  pictures, tags and a note, in SQLite; a link is read in a hidden window without cookies. Agents
+  read them through MCP (`list_resources`, `read_resource`…); `add_resource` must never make Zak
+  fetch a page. « Créer un lien en ligne » (Zak account, on click only) puts the copy at
+  hellozak.com/r/<id>, never the note nor the tags.
   « Cookies » (`src/main/tools/CookieTool.ts`, `src/main/tools/cookies/content.ts`) answers cookie
   banners by itself in every tab (reject by default, or accept; `tools.cookies.exclude` lists the
   sites left alone) with DuckDuckGo's autoconsent, bundled as one page script
   (`virtual:cookies-content`) and installed through CDP in an isolated world of every frame; it has
   no icon and no menu item. A route called by an internal page must also be listed in
   `INTERNAL_API_ROUTES` (`src/shared/ipc.ts`), or the call is refused.
-  Being on and having an icon are separate: any extension or tool that is on can have its icon in
-  the sidebar or not (`extensionBar.hidden`, tools as `zak:<tool>`; « Couleurs » has two,
-  `zak:colors` and `zak:brand`), and works either way. A shown icon can be replaced, as for a
+  A tool that is on always shows its icon in the bar (`zak:<tool>`; « Couleurs » has two, `zak:colors`
+  and `zak:brand`), except « Traduction » and « Cookies », which never have one. A Chrome extension
+  can hide its icon (`extensionBar.hidden`) and still works. An icon can be replaced, as for a
   favorite, by an emoji or an image of one's own (`extensionBar.icons`: id → emoji or data: URL).
   Their order is set by dragging them in the preview of the bar at the head of Réglages → Extensions
   (`BarPreview.tsx`); they also show while the sidebar is collapsed.
@@ -116,6 +123,11 @@ All three checks must pass before you finish.
   only in private windows), explicit active-tab sharing toggle, `@` mention multi-tab autocomplete,
   isolated-world page extraction (`AI_EXTRACT_WORLD_ID = 2005`, hidden elements skipped, internal
   pages blocked), and per-request nonce prompt-injection fencing.
+- The assistant can download a page's documents (`src/shared/aiActions.ts`, `src/main/ai/pageLinks.ts`,
+  `src/main/ai/PageDownloader.ts`): the model gets a numbered list of the page's links and buttons and
+  ends its answer with a `zak-download` block; Zak checks it, shows the page's own labels in a card, and
+  nothing runs before the user clicks « Télécharger ». Documents only (extension allowlist, never an HTML
+  page), 100 files at most. No other page action: keep the confirmation if you add one.
 - Automatic release notes (`src/main/updates/Updater.ts`, `src/shared/updates.ts`, `zak://updates`):
   bundles `release-notes/*.md` via `virtual:release-notes` for offline fallback and previous-version
   history, merges with GitHub Releases, opens `zak://updates/?updated=1` automatically once per

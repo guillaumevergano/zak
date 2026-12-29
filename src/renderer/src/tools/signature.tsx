@@ -9,7 +9,8 @@ import type { ToolAction, ZakToolId } from '@shared/tools'
  */
 /**
  * A drawing of the kit: one per tool, the eyedropper (the second action of « Couleurs ») and the
- * robot of the AI assistant (December 17th 2026).
+ * robot of the AI assistant (December 17th 2026). « Ressources » (December 27th 2026) was drawn for
+ * the tool in the kit's style: a bookmark, not part of the kit's files.
  */
 export type SignatureIconName = ZakToolId | 'pipette' | 'ai'
 
@@ -63,6 +64,14 @@ const SHAPES: Record<SignatureIconName, JSX.Element> = {
       <path className="zi-signal" d="M95 394 C79 394 64 434 59 469 C54 496 70 510 94 510 C118 510 134 496 129 469 C124 434 111 394 95 394 Z" />
     </g>
   ),
+  resources: (
+    <>
+      <path className="zi-secondary" d="M120 38H190C207 38 218 49 218 66V196C218 207 206 212 198 205L120 150Z" />
+      <path className="zi-primary" d="M20 28C38 42 58 44 84 44H142C160 44 171 55 171 73V218C171 231 157 237 147 229L109 199C105 196 101 196 97 199L59 229C49 237 35 231 35 218V92C27 87 21 79 18 69C27 76 34 79 42 79C29 69 22 52 20 28Z" />
+      <path className="zi-contrast" d="M66 86H140C145 86 148 89 148 94C148 99 145 102 140 102H66C61 102 58 99 58 94C58 89 61 86 66 86Z M66 122H118C123 122 126 125 126 130C126 135 123 138 118 138H66C61 138 58 135 58 130C58 125 61 122 66 122Z" />
+      <path className="zi-signal" d="M196 146C199 146 200 149 203 156C207 167 211 171 222 175C229 178 232 179 232 182C232 185 229 186 222 189C211 193 207 197 203 208C200 215 199 218 196 218C193 218 192 215 189 208C185 197 181 193 170 189C163 186 160 185 160 182C160 179 163 178 170 175C181 171 185 167 189 156C192 149 193 146 196 146Z" />
+    </>
+  ),
   ai: (
     <>
       <path className="zi-secondary" d="M49 124H42C30 124 23 131 23 144V166C23 179 30 186 42 186H49Z M207 124H214C226 124 233 131 233 144V166C233 179 226 186 214 186H207Z" />
@@ -88,7 +97,7 @@ export function SignatureIcon({ tool, size = 24 }: { tool: SignatureIconName; si
 }
 
 /** The drawing of each sidebar action: the eyedropper has its own, the brand kit has the tool's. */
-const ACTION_ICONS: Record<ToolAction, SignatureIconName> = { screenshot: 'screenshot', record: 'record', translate: 'translate', colors: 'pipette', brand: 'colors' }
+const ACTION_ICONS: Record<ToolAction, SignatureIconName> = { screenshot: 'screenshot', record: 'record', colors: 'pipette', brand: 'colors', resources: 'resources' }
 
 /** The icon of a tool's sidebar action, while the user hasn't chosen another. */
 export function ActionIcon({ action, size = 24 }: { action: ToolAction; size?: number }): JSX.Element {

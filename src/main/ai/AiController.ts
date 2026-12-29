@@ -22,6 +22,7 @@ import {
   type AiSubscriptionStatus,
   type AiTabContextRef
 } from '@shared/ai'
+import { documentNames, parseDownloadBlock, visibleAnswer, type AiDownloadAction } from '@shared/aiActions'
 import type { EventChannels } from '@shared/ipc'
 import type { ClearPeriod, TabId } from '@shared/types'
 import { periodStart } from '../store/history'
@@ -29,6 +30,8 @@ import type { BrowserWindowHandle } from '../windows/WindowManager'
 import type { AiKeyStore } from './AiKeyStore'
 import { MemoryAiConversationStore, type AiChatRepository } from './AiConversationStore'
 import { extractTabContent, hostOf } from './pageContext'
+import type { PageDownloader } from './PageDownloader'
+import { readPageLinks, type PageLinks } from './pageLinks'
 import { AiProviderError, type ProviderRegistry } from './providers/registry'
 
 /** What the controller needs of the window manager (an interface: unit tests give a fake). */
@@ -46,7 +49,29 @@ export interface AiControllerDeps {
   registry: ProviderRegistry
   keychainAvailable: () => boolean
   extract?: typeof extractTabContent
+  /** What can be clicked on an attached page; without it (and `downloader`), the assistant only answers. */
+  readLinks?: typeof readPageLinks
+  downloader?: Pick<PageDownloader, 'run'>
+  /** Shows a downloaded file in its folder. */
+  showFile?: (path: string) => void
 }
+
+/** A download proposed under an answer, while its page may still be there. */
+interface PendingAction {
+  handle: BrowserWindowHandle
+  repo: AiChatRepository
+  conversationId: string
+  tabId: TabId
+  token: string
+  items: { index: number; link: PageLinks['links'][number] }[]
+  action: AiDownloadAction
+  /** Set while it runs. */
+  controller: AbortController | null
+}
+
+/** What the model is told of its own earlier proposals (their block is never kept in the text). */
+const actionNote = (action: AiDownloadAction): string =>
+  `[Zak: download of ${action.files.length} file(s) from ${action.host}, ${action.zip ? 'as one zip' : 'as separate files'}: ${action.status}]`
 
 interface ActiveStream {
   controller: AbortController
@@ -68,6 +93,8 @@ export class AiController {
   /** The conversation each window shows (null: a new one). */
   private readonly selected = new Map<number, string | null>()
   private readonly active = new Map<number, ActiveStream>()
+  /** By message. Gone at quit: the store then says « expired ». */
+  private readonly actions = new Map<string, PendingAction>()
   private readonly extract: typeof extractTabContent
   /** The settings as last sent to the windows. */
   private shownSettings = ''
@@ -398,6 +425,62 @@ export class AiController {
     this.active.get(handle.window.id)?.controller.abort()
   }
 
+  /** The user's answer to a proposed download: start it, turn it down (or stop it), show its file. */
+  async runAction(handle: BrowserWindowHandle, messageId: string, verb: 'run' | 'dismiss' | 'show'): Promise<void> {
+    if (verb === 'show') {
+      const shown = this.selected.get(handle.window.id)
+      const message = shown ? this.repo(handle).getConversation(shown)?.messages.find((m) => m.id === messageId) : undefined
+      if (message?.action?.path) this.deps.showFile?.(message.action.path)
+      return
+    }
+    const pending = this.actions.get(messageId)
+    // Normal windows share their conversations, not their tabs: it runs in the window that asked.
+    if (!pending || pending.repo !== this.repo(handle)) return
+    if (verb === 'dismiss') {
+      if (pending.controller) pending.controller.abort()
+      else if (pending.action.status === 'proposed') this.setAction(messageId, pending, { status: 'cancelled' })
+      return
+    }
+    if (pending.controller || pending.action.status !== 'proposed' || !this.deps.downloader) return
+    const wc = pending.handle.window.isDestroyed() ? undefined : pending.handle.tabs.get(pending.tabId)
+    if (!wc) return this.setAction(messageId, pending, { status: 'expired' })
+    // One at a time on a page: two would catch each other's files.
+    if ([...this.actions.values()].some((other) => other.controller && other.tabId === pending.tabId)) {
+      throw new Error(t('Un téléchargement est déjà en cours sur cette page.'))
+    }
+    const controller = new AbortController()
+    pending.controller = controller
+    this.setAction(messageId, pending, { status: 'running', done: 0, failed: [], error: null })
+    let end: Partial<AiDownloadAction>
+    try {
+      const { zip, name } = pending.action
+      const result = await this.deps.downloader.run(
+        { window: pending.handle.window, wc, token: pending.token, items: pending.items, zip, name },
+        (done, failed) => this.setAction(messageId, pending, { done, failed }),
+        controller.signal
+      )
+      if (result.dismissed) end = { status: 'proposed' }
+      else if (result.path) end = { status: 'done', failed: result.failed, path: result.path }
+      else end = { status: 'error', failed: result.failed, error: t('Aucun fichier n’a pu être récupéré. La page a peut-être changé, ou ta session a expiré.') }
+    } catch (err) {
+      end = controller.signal.aborted ? { status: 'cancelled' } : { status: 'error', error: err instanceof Error ? err.message : t('Le téléchargement n’a pas marché.') }
+    }
+    pending.controller = null
+    this.setAction(messageId, pending, end)
+  }
+
+  private setAction(messageId: string, pending: PendingAction, patch: Partial<AiDownloadAction>): void {
+    pending.action = { ...pending.action, ...patch }
+    const { action, repo, conversationId } = pending
+    if (action.status !== 'proposed' && action.status !== 'running') this.actions.delete(messageId)
+    // The conversation may have been deleted meanwhile (or its private window closed).
+    if (!repo.getConversation(conversationId)) return
+    repo.updateMessage(messageId, { action })
+    for (const other of this.deps.windows.all()) {
+      if (this.repo(other) === repo) this.emit(other, { type: 'action', conversationId, messageId, action })
+    }
+  }
+
   /** The window closes: its answer stops; a private window's conversations are gone. */
   windowClosing(handle: BrowserWindowHandle): void {
     const id = handle.window.id
@@ -405,6 +488,11 @@ export class AiController {
     this.active.delete(id)
     this.selected.delete(id)
     this.privateSharing.delete(id)
+    for (const [messageId, pending] of [...this.actions]) {
+      if (pending.handle !== handle) continue
+      if (pending.controller) pending.controller.abort()
+      else this.setAction(messageId, pending, { status: 'expired' })
+    }
     if (handle.private) {
       this.privateStores.get(id)?.clearAll()
       this.privateStores.delete(id)
@@ -444,8 +532,8 @@ export class AiController {
     const conversation = existing ?? repo.createConversation(providerId, model, conversationTitle(text))
     if (existing && (existing.providerId !== providerId || existing.model !== model)) repo.updateConversationMeta(existing.id, { providerId, model })
     const history = (existing?.messages ?? [])
-      .filter((m) => (m.status === 'done' || m.status === 'cancelled') && m.content.trim() !== '')
-      .map((m) => ({ role: m.role, content: m.content }))
+      .filter((m) => (m.status === 'done' || m.status === 'cancelled') && (m.content.trim() !== '' || m.action))
+      .map((m) => ({ role: m.role, content: [m.content, m.action ? actionNote(m.action) : ''].filter(Boolean).join('\n\n') }))
     this.selected.set(windowId, conversation.id)
 
     const tabIds = this.contextTabs(handle, input, settings)
@@ -523,9 +611,12 @@ export class AiController {
     }
     let status: AiMessage['status'] = 'done'
     let error: string | null = null
+    let linkCounts = new Map<TabId, number>()
+    const pages = new Map<TabId, PageLinks>()
     try {
-      const tabs = await this.readTabs(handle, job.tabIds, signal)
+      const tabs = await this.readTabs(handle, job.tabIds, signal, pages)
       const prompt = buildPromptMessages({ history: job.history, userText: job.userMessage.content, tabs })
+      linkCounts = prompt.linkCounts
       repo.updateMessage(job.userMessage.id, { contextTabs: prompt.tabs })
       this.emit(handle, { type: 'context', conversationId, messageId: job.userMessage.id, tabs: prompt.tabs })
       if (signal.aborted) throw new AiProviderError('cancelled', t('Réponse arrêtée.'))
@@ -560,10 +651,22 @@ export class AiController {
       }
     }
     flush()
-    const final: AiMessage = { ...assistantMessage, content, reasoning: reasoning || null, status, error }
+    const request = status === 'done' && this.deps.downloader ? parseDownloadBlock(content, linkCounts) : null
+    content = visibleAnswer(content)
+    if (request === 'invalid') content = [content, t('Je n’ai pas réussi à retrouver ces fichiers dans la page. Reformule ta demande, ou recharge la page.')].filter(Boolean).join('\n\n')
+    let action: AiDownloadAction | null = null
+    const page = request && request !== 'invalid' ? pages.get(request.tabId) : undefined
+    if (request && request !== 'invalid' && page && !handle.window.isDestroyed()) {
+      const items = request.items.map((index) => ({ index, link: page.links[index]! }))
+      const files = documentNames(items.map((item) => item.link))
+      const host = hostOf(handle.tabs.snapshot(request.tabId)?.url ?? '')
+      action = { kind: 'download', zip: request.zip, name: request.name, host, files, status: 'proposed', done: 0, failed: [], error: null, path: null }
+      this.actions.set(assistantMessage.id, { handle, repo, conversationId, tabId: request.tabId, token: page.token, items, action, controller: null })
+    }
+    const final: AiMessage = { ...assistantMessage, content, reasoning: reasoning || null, status, error, action }
     // The conversation may have been deleted meanwhile: nothing to save then.
     if (repo.getConversation(conversationId)) {
-      repo.updateMessage(assistantMessage.id, { content: final.content, reasoning: final.reasoning, status, error })
+      repo.updateMessage(assistantMessage.id, { content: final.content, reasoning: final.reasoning, status, error, ...(action ? { action } : {}) })
       repo.updateConversationMeta(conversationId, { updatedAt: Date.now() })
     }
     const active = this.active.get(handle.window.id)
@@ -573,13 +676,19 @@ export class AiController {
   }
 
   /** The attached tabs, read side by side (each one 3 s at most). */
-  private async readTabs(handle: BrowserWindowHandle, tabIds: TabId[], signal: AbortSignal): Promise<AiPromptTab[]> {
+  private async readTabs(handle: BrowserWindowHandle, tabIds: TabId[], signal: AbortSignal, pages: Map<TabId, PageLinks>): Promise<AiPromptTab[]> {
     return Promise.all(
       tabIds.map(async (tabId) => {
         const wc = handle.tabs.get(tabId)
         const info = handle.tabs.snapshot(tabId) ?? { title: '', url: '', favicon: null }
         if (!wc) return { ref: { tabId, title: info.title, url: info.url, host: hostOf(info.url), favicon: info.favicon, charCount: 0, truncated: false, blocked: true }, text: '' }
-        return this.extract(wc, tabId, info, { signal })
+        const [page, links] = await Promise.all([
+          this.extract(wc, tabId, info, { signal }),
+          this.deps.downloader && this.deps.readLinks ? this.deps.readLinks(wc) : null
+        ])
+        if (!links || page.ref.blocked) return page
+        pages.set(tabId, links)
+        return { ...page, links: links.links }
       })
     )
   }

@@ -281,6 +281,17 @@ body {
   pointer-events: none;
 }
 
+/* A step of the welcome page comes in softly. */
+@keyframes welcome-step {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.welcome-step {
+  animation: welcome-step 300ms var(--ease-calm);
+}
+
 /* The overlay view is transparent: only its popover is visible. */
 body.overlay {
   background: transparent;

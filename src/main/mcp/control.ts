@@ -7,6 +7,8 @@ import type { SidebarController } from '../sidebar/SidebarController'
 import type { ModsManager } from '../mods/ModsManager'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 import { present } from '../windows/quietMode'
+import type { ResourcesStore } from '../store/resources'
+import { resourceMarkdown, resourceUrl } from '@shared/resources'
 import type { ExtensionsHost } from '../extensions/ExtensionsHost'
 import { extensionGuide } from './extensionGuide'
 import { mcpFavoriteUrl, mcpTabUrl } from './urls'
@@ -22,11 +24,12 @@ export function zakControl(deps: {
   sidebar: SidebarController
   settings: SettingsStore
   mods: ModsManager
+  resources: ResourcesStore
   /** Created after the MCP server: asked for when a tool needs it. */
   extensions: () => ExtensionsHost
   applySettings: (general: GeneralSettings) => void
 }): ZakControl {
-  const { windows, favorites, sidebar, settings, mods } = deps
+  const { windows, favorites, sidebar, settings, mods, resources } = deps
   const withLayout = (general: GeneralSettings): McpSettings => {
     const { side, tabs } = settings.getSidebar()
     return { ...general, sidebarSide: side, tabsPosition: tabs }
@@ -119,6 +122,27 @@ export function zakControl(deps: {
       if (outcome.state === 'refused') return { ...outcome, message: 'The user refused this extension in Zak. Do not load it again unless they ask.' }
       return { ...outcome, message: 'Zak shows the user what the extension asks for (Extensions page). Ask them to click Allow there, then call load_extension again.' }
     },
-    extensionLogs: (folder, clear) => deps.extensions().ownLogs(folder, clear)
+    extensionLogs: (folder, clear) => deps.extensions().ownLogs(folder, clear),
+    resources: () =>
+      settings.getTools().resources.enabled
+        ? {
+            list: (filter) => resources.list(filter),
+            tags: () => resources.tags(),
+            markdown: (id) => {
+              const resource = resources.get(id)
+              return resource && resourceMarkdown(resource)
+            },
+            add: ({ url: raw, title, tags, note, content }) => {
+              const url = resourceUrl(raw)
+              if (!url) throw new Error('Not a web address (http or https).')
+              const existing = resources.byUrl(url)
+              if (existing) return resources.update(existing.id, { tags: [...existing.tags, ...(tags ?? [])], ...(existing.note ? {} : { note }) })!
+              const added = resources.add({ url, title: title ?? url, tags, note })
+              if (content?.trim()) resources.setCopy(added.id, { title: added.title, author: '', content: content.trim(), images: [] })
+              return resources.byUrl(url)!
+            },
+            update: (id, patch) => resources.update(id, patch)
+          }
+        : null
   }
 }

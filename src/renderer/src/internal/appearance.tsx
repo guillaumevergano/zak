@@ -1,10 +1,10 @@
 import '../lib/lang'
-import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
+import { StrictMode, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   DEFAULT_COLORS,
   DEFAULT_FONTS,
-  type Appearance,
+  palettePatch,
   type AppearancePatch,
   type ColorScheme,
   type ColorToken,
@@ -12,6 +12,8 @@ import {
 } from '@shared/appearance'
 import type { AppearanceState, GeneralSettings, SidebarLayout } from '@shared/types'
 import { callInternal } from './api'
+import { applyLocally, useCoalescedSend } from './appearanceEdit'
+import { PalettePicker } from './PalettePicker'
 import { SmallButton } from './ui'
 import '../styles.css'
 import { t } from '@shared/i18n'
@@ -66,9 +68,6 @@ const FONT_ROLES: { role: FontRole; label: string; detail: string; sample: strin
   { role: 'mono', label: t('Adresse et code'), detail: t("Adresse dans la barre d'adresse"), sample: 'hellozak.com/mods' }
 ]
 const OTHER = '__other'
-
-/** While a color is dragged in the picker, at most one save every this many ms (the window follows). */
-const SEND_EVERY_MS = 60
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -185,6 +184,12 @@ function AppearancePage(): JSX.Element {
         </Row>
       </Section>
 
+      <Section title={t('Thèmes de couleurs')} intro={t('Un thème tout fait remplace les couleurs ci-dessous, en clair et en sombre.')}>
+        <div className="tool-surface">
+          <PalettePicker appearance={appearance} scheme={scheme} onPick={(id) => change(palettePatch(id))} />
+        </div>
+      </Section>
+
       <Section
         title={scheme === 'dark' ? t('Couleurs du thème sombre') : t('Couleurs du thème clair')}
         intro={
@@ -233,44 +238,6 @@ function AppearancePage(): JSX.Element {
       </p>
     </main>
   )
-}
-
-/** The page's own state follows at once; main gets the change a moment later (see useCoalescedSend). */
-function applyLocally(current: Appearance, patch: AppearancePatch): Appearance {
-  const next: Appearance = { colors: { light: { ...current.colors.light }, dark: { ...current.colors.dark } }, fonts: { ...current.fonts } }
-  for (const scheme of ['light', 'dark'] as const) {
-    for (const [token, color] of Object.entries(patch.colors?.[scheme] ?? {}) as [ColorToken, string | null][]) {
-      if (color === null || color.toLowerCase() === DEFAULT_COLORS[scheme][token]) delete next.colors[scheme][token]
-      else next.colors[scheme][token] = color.toLowerCase()
-    }
-  }
-  for (const [role, font] of Object.entries(patch.fonts ?? {}) as [FontRole, string | null][]) {
-    next.fonts[role] = font && font !== DEFAULT_FONTS[role] ? font : null
-  }
-  return next
-}
-
-/** Merges the changes made while a save is under way, and sends them at most every SEND_EVERY_MS. */
-function useCoalescedSend(fail: (err: unknown) => void): (patch: AppearancePatch) => void {
-  const pending = useRef<AppearancePatch | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const flush = (): void => {
-    timer.current = null
-    const patch = pending.current
-    pending.current = null
-    if (patch) callInternal('appearance/set', patch).catch(fail)
-  }
-  return (patch) => {
-    const merged = pending.current ?? {}
-    pending.current = {
-      colors: {
-        light: { ...merged.colors?.light, ...patch.colors?.light },
-        dark: { ...merged.colors?.dark, ...patch.colors?.dark }
-      },
-      fonts: { ...merged.fonts, ...patch.fonts }
-    }
-    if (!timer.current) timer.current = setTimeout(flush, SEND_EVERY_MS)
-  }
 }
 
 function ColorRow(props: {

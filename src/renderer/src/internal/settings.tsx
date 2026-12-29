@@ -771,6 +771,11 @@ const MCP_TOOL_LABELS: Record<string, () => string> = {
   create_extension: () => t('Créer le dossier d’une extension sur mesure'),
   list_extensions: () => t('Lister les extensions sur mesure'),
   load_extension: () => t('Charger une extension sur mesure (tu l’autorises dans Zak)'),
+  list_resources: () => t('Chercher dans tes ressources'),
+  list_resource_tags: () => t('Lister les tags de tes ressources'),
+  read_resource: () => t('Lire la copie d’une ressource'),
+  add_resource: () => t('Ajouter une ressource (Zak ne va pas lire la page)'),
+  update_resource: () => t('Modifier le titre, les tags ou la note d’une ressource'),
   get_extension_logs: () => t('Lire les erreurs d’une extension sur mesure')
 }
 
@@ -848,7 +853,7 @@ export ZAK_MCP_TOKEN=${state.token}`
     <>
       <Row
         title={t('Laisser Claude Code ou Codex piloter Zak')}
-        detail={t('Serveur MCP local : l’agent peut gérer vos onglets, groupes, favoris, réglages et mods. Jamais le contenu des pages, l’historique ni les mots de passe.')}
+        detail={t('Serveur MCP local : l’agent peut gérer vos onglets, groupes, favoris, réglages et mods, et lire vos ressources enregistrées. Jamais le contenu des autres pages, l’historique ni les mots de passe.')}
       >
         <Toggle
           label={t('Laisser Claude Code ou Codex piloter Zak')}

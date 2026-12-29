@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { app, shell, type DownloadItem, type NativeImage, type Session, type WebContents } from 'electron'
 import type { ClearPeriod, DownloadAction, DownloadInfo } from '@shared/types'
@@ -52,6 +52,12 @@ export class DownloadsManager {
   private persisted = new WeakSet<Session>()
   private pushTimer: NodeJS.Timeout | null = null
 
+  /**
+   * Pages whose next download is taken by the assistant (PageDownloader), which saves it itself:
+   * not listed here. null: the address is on the lists of dangerous sites.
+   */
+  readonly claims = new WeakMap<WebContents, (item: DownloadItem | null) => void>()
+
   constructor(
     private readonly windows: WindowManager,
     private readonly options: DownloadsOptions
@@ -64,10 +70,25 @@ export class DownloadsManager {
 
   attach(ses: Session, persisted: boolean): void {
     if (persisted) this.persisted.add(ses)
-    ses.on('will-download', (event, item) => this.start(ses, event, item))
+    ses.on('will-download', (event, item, wc) => {
+      const claim = wc ? this.claims.get(wc) : undefined
+      if (!claim) return this.start(ses, event, item, wc)
+      if (!item.getURLChain().some((url) => this.options.isDangerous(url))) return claim(item)
+      event.preventDefault()
+      claim(null)
+    })
   }
 
-  private start(ses: Session, event: Electron.Event, item: DownloadItem): void {
+  private start(ses: Session, event: Electron.Event, item: DownloadItem, wc: WebContents | undefined): void {
+    // The tab opened only for this file goes away, once the save dialog (its child) is answered.
+    let left = false
+    const leaveTab = (): void => {
+      if (left || !wc) return
+      left = true
+      setImmediate(() => {
+        if (!wc.isDestroyed()) for (const handle of this.windows.all()) handle.tabs.closeAfterDownload(wc)
+      })
+    }
     const info: DownloadInfo = {
       id: randomUUID(),
       filename: item.getFilename(),
@@ -88,6 +109,7 @@ export class DownloadsManager {
       this.entries.unshift(entry)
       this.record(entry, Date.now())
       this.push()
+      leaveTab()
       return
     }
 
@@ -96,6 +118,7 @@ export class DownloadsManager {
     else {
       item.setSavePath(target)
       info.path = target
+      leaveTab()
     }
     this.entries.unshift(entry)
     this.record(entry)
@@ -105,11 +128,13 @@ export class DownloadsManager {
       info.receivedBytes = item.getReceivedBytes()
       info.totalBytes = item.getTotalBytes()
       this.takePath(entry)
+      if (info.path !== '') leaveTab()
       this.schedulePush()
     })
     item.once('done', (_e, state) => {
       info.receivedBytes = item.getReceivedBytes()
       this.takePath(entry)
+      leaveTab()
       // Save dialog cancelled: as if nothing was downloaded.
       if (state === 'cancelled' && info.path === '') {
         this.forget(entry)
@@ -128,6 +153,21 @@ export class DownloadsManager {
       }
       this.push()
     })
+    this.push()
+  }
+
+  /** A file Zak saved itself (the assistant's downloads): listed like any other. */
+  addFinished(ses: Session, path: string, url: string, size: number): void {
+    const now = Date.now()
+    const info: DownloadInfo = { id: randomUUID(), filename: basename(path), path, url, state: 'completed', receivedBytes: size, totalBytes: size, startedAt: now, exists: true }
+    const entry: Entry = { info, item: null, session: ses, icon: null }
+    this.entries.unshift(entry)
+    this.record(entry, now)
+    if (process.platform === 'darwin') app.dock?.downloadFinished(path)
+    app
+      .getFileIcon(path, { size: 'normal' })
+      .then((icon) => (entry.icon = icon))
+      .catch(() => undefined)
     this.push()
   }
 

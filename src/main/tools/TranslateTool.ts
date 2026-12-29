@@ -1,5 +1,4 @@
 import { getLang, t } from '@shared/i18n'
-import { translateUrl } from '@shared/url'
 import { baseLanguage, guessLanguage, readerTarget } from '@shared/textLanguage'
 import { session, type MenuItemConstructorOptions, type Session, type WebContents } from 'electron'
 import type { OverlayRequest } from '@shared/types'
@@ -25,14 +24,6 @@ export class TranslateTool {
   private bubbles = new Map<BrowserWindowHandle, { request: TranslationRequest; dispose: () => void }>()
 
   constructor(private readonly settings: SettingsStore) {}
-
-  /** Its sidebar icon: the active page through Google Traduction, in a new tab beside it (like the page menu). */
-  translatePage(handle: BrowserWindowHandle): void {
-    const wc = handle.tabs.getActive()
-    const url = wc?.getURL() ?? ''
-    if (!this.enabled() || !wc || !/^https?:/.test(url)) return
-    handle.tabs.create(translateUrl(url, getLang()), { index: handle.tabs.indexOf(wc.id) + 1 })
-  }
 
   enabled(): boolean {
     return this.settings.getTools().translate.enabled

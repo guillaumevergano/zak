@@ -2,7 +2,7 @@ import { bugReportUrl, HELP_URLS } from '../support/report'
 import { t } from '@shared/i18n'
 import type { ProfileInfo } from '@shared/types'
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
-import { DOWNLOADS_PAGE_URL, EXTENSIONS_SETTINGS_URL, HISTORY_PAGE_URL, PASSWORDS_PAGE_URL, SETTINGS_PAGE_URL } from '@shared/ipc'
+import { DOWNLOADS_PAGE_URL, EXTENSIONS_SETTINGS_URL, HISTORY_PAGE_URL, PASSWORDS_PAGE_URL, SETTINGS_PAGE_URL, WELCOME_PAGE_URL } from '@shared/ipc'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 import type { FindController } from '../find/FindController'
 import type { ZoomController } from '../tabs/zoom'
@@ -32,10 +32,12 @@ export interface MenuCommands {
     scan: (handle: BrowserWindowHandle) => void
     open: (handle: BrowserWindowHandle) => void
   }
+  /** « Ressources » (§6.8): keeps the page (⌘⇧S), zak://resources. */
+  resources: { enabled: () => boolean; save: (handle: BrowserWindowHandle) => void; open: (handle: BrowserWindowHandle) => void }
 }
 
 /** Builds the application menu; called again when the list of profiles changes. */
-export function installAppMenu(windows: WindowManager, { find, zoom, session, updater, profiles, screenshot, record, colors }: MenuCommands): void {
+export function installAppMenu(windows: WindowManager, { find, zoom, session, updater, profiles, screenshot, record, colors, resources }: MenuCommands): void {
   const isMac = process.platform === 'darwin'
 
   /** Runs on the focused browser window; ignored when none (e.g. a DevTools window is focused). */
@@ -164,6 +166,13 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
               { id: 'color-pick', label: t('Prendre une couleur…'), accelerator: 'CmdOrCtrl+Shift+K', click: onWindow(colors.pick) },
               { id: 'color-brand', label: t('Analyser la charte graphique'), click: onWindow(colors.scan) },
               { id: 'colors-page', label: t('Couleurs et chartes graphiques'), click: onWindow(colors.open) }
+            ] as MenuItemConstructorOptions[])
+          : []),
+        ...(resources.enabled()
+          ? ([
+              { type: 'separator' },
+              { id: 'resource-save', label: t('Enregistrer dans les ressources'), accelerator: 'CmdOrCtrl+Shift+S', click: onWindow(resources.save) },
+              { id: 'resources-page', label: t('Mes ressources'), click: onWindow(resources.open) }
             ] as MenuItemConstructorOptions[])
           : [])
       ]
@@ -299,6 +308,7 @@ export function installAppMenu(windows: WindowManager, { find, zoom, session, up
       label: t('Aide'),
       submenu: [
         { label: t('Site de Zak'), click: () => windows.focusedNormal().tabs.create(HELP_URLS.site) },
+        { label: t('Premiers pas avec Zak'), click: () => windows.focusedNormal().tabs.create(WELCOME_PAGE_URL) },
         { label: t('Nouveautés de Zak'), click: () => updater.showNotes() },
         { label: t('Signaler un problème…'), click: () => windows.focusedNormal().tabs.create(bugReportUrl()) },
         { label: t('Confidentialité'), click: () => windows.focusedNormal().tabs.create(HELP_URLS.privacy) }

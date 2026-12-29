@@ -11,7 +11,7 @@ import { clampRatio, splitRects, SPLIT_ZOOM } from '@shared/split'
 import { manageIdentity, trackIdentitySetup } from '../userAgent'
 import { NEW_TAB_URL, errorPageUrl, failedUrlOf, isNewTabUrl, toUrl, type SearchEngine } from '@shared/url'
 import { isInternalUrl } from '../internal/InternalProtocol'
-import { installNavigationGuards } from './navigationGuards'
+import { installNavigationGuards, postHeaders } from './navigationGuards'
 import type { SiteColorScheme } from './colorScheme'
 import { INTERNAL_FAVICON } from '../internal/favicon'
 import { blockedThreat } from '../safety/SafeBrowsing'
@@ -83,6 +83,8 @@ export interface Tab {
   favoriteId: string | null
   /** Secret of the scroll reports of this tab's page (scrollScript.ts). */
   scrollNonce: string
+  /** The tab whose link opened this one: shown again if this one only held a download. */
+  openerId: TabId | null
   /** Takes this manager's listeners off the page, when the tab moves to another window. */
   unwire: (() => void)[]
 }
@@ -107,6 +109,10 @@ export interface CreateTabOptions {
    * omnibox takes it, and a focused page would grab it back as it loads.
    */
   focusPage?: boolean
+  /** The tab whose link opens this one. */
+  openerId?: TabId
+  /** The form a page sends to this tab (a client area opening an invoice): lost, the page would be empty. */
+  post?: { body: Electron.PostBody; referrer: string }
 }
 
 export interface TabManagerEvents {
@@ -144,6 +150,8 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
   private activeId: TabId | null = null
   /** Last active tab shown in the strip: where closing a favorite's tab goes back to. */
   private lastStripId: TabId | null = null
+  /** Popup windows opened at an address that has not shown a page yet (closeAfterDownload). */
+  private readonly emptyPopups = new WeakMap<WebContents, { window: BrowserWindow; setup: Promise<unknown> }>()
   /** Tabs whose page is on screen: the active one, and its partner in a split view. */
   private shown = new Set<TabId>()
   /** Tabs whose view is lent to Zak's floating player (pip/MiniPlayer.ts): out of this window. */
@@ -268,7 +276,7 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     const wc = view.webContents
     const favoriteId = opts.favoriteId ?? null
     const pinned = favoriteId !== null || (opts.pinned ?? false)
-    const tab: Tab = { id: wc.id, view, wc, favicon: null, pinned, url, setup: Promise.resolve(), lastActive: Date.now(), asleep: null, groupId: null, favoriteId, scrollNonce: randomBytes(12).toString('hex'), unwire: [] }
+    const tab: Tab = { id: wc.id, view, wc, favicon: null, pinned, url, setup: Promise.resolve(), lastActive: Date.now(), asleep: null, groupId: null, favoriteId, openerId: opts.openerId ?? null, scrollNonce: randomBytes(12).toString('hex'), unwire: [] }
     this.tabs.set(tab.id, tab)
     const [start, end] = this.groupRange(pinned)
     // Never between the two tabs of a split view (a link opened from its left page goes after both).
@@ -308,7 +316,10 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
         if (wc.isDestroyed()) return undefined
         wc.off('did-start-navigation', onStart)
         TabManager.colorScheme?.apply(wc, navigatedElsewhere ?? url)
-        if (url !== 'about:blank' && navigatedElsewhere === null) return wc.loadURL(url)
+        if (url !== 'about:blank' && navigatedElsewhere === null) {
+          const { post } = opts
+          return wc.loadURL(url, post && { postData: post.body.data, extraHeaders: `Content-Type: ${postHeaders(post.body)}`, httpReferrer: post.referrer })
+        }
         return undefined
       })
       .catch(() => {
@@ -397,12 +408,35 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     if (!this.shown.has(tab.id) && this.tabs.has(tab.id) && !this.lent.has(tab.id)) tab.view.setVisible(false)
   }
 
-  close(id: TabId): void {
+  /**
+   * A download started from `wc`. Like Chrome, a tab opened only for it (a « Télécharger » button
+   * with target=_blank) goes away, as no page will ever show in it: back to the page it came from.
+   * Same for a popup window. A tab that has shown a page stays.
+   */
+  closeAfterDownload(wc: WebContents): void {
+    const popup = this.emptyPopups.get(wc)
+    if (popup) {
+      // Not while a CDP command of its setup is in flight (see dispose).
+      void popup.setup.then(() => {
+        if (this.emptyPopups.has(wc) && !popup.window.isDestroyed()) popup.window.close()
+      })
+      return
+    }
+    const tab = this.tabs.get(wc.id)
+    if (!tab || tab.wc !== wc || wc.isDestroyed() || tab.pinned || tab.asleep) return
+    if (wc.navigationHistory.getAllEntries().some((entry) => entry.url !== '' && entry.url !== 'about:blank')) return
+    // The only tab: closing it would close the window.
+    if (this.order.length === 1) return this.navigate(tab.id, this.newTabUrl)
+    if (this.activeId === tab.id && tab.openerId !== null) this.activate(tab.openerId)
+    this.close(tab.id, false)
+  }
+
+  close(id: TabId, remember = true): void {
     const tab = this.tabs.get(id)
     if (!tab) return
     const index = this.order.indexOf(id)
     const partner = partnerOf(this.splits, id)
-    if (tab.favoriteId === null) this.remember(tab, index)
+    if (remember && tab.favoriteId === null) this.remember(tab, index)
     // Closed in HTML full screen (⌘W on a video): the window leaves full screen with it.
     if (this.fullScreenTab === id) this.leaveFullScreen(id)
     this.order.splice(index, 1)
@@ -1095,13 +1129,18 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
    * A popup a page opened (OAuth sign-in): Chrome's identity, no window dragging, the same guards,
    * and the same again for a popup it opens in turn. What it opens as a link goes to a tab.
    */
-  private wirePopup(popup: BrowserWindow): void {
+  private wirePopup(popup: BrowserWindow, url: string): void {
     const pwc = popup.webContents
-    void trackIdentitySetup(manageIdentity(pwc).then(() => TabManager.passkeys?.attach(pwc)))
+    const setup = trackIdentitySetup(manageIdentity(pwc).then(() => TabManager.passkeys?.attach(pwc))).catch(() => undefined)
+    // Opened at an address (not filled in by its opener): empty until a page shows in it.
+    if (/^https?:/i.test(url)) {
+      this.emptyPopups.set(pwc, { window: popup, setup })
+      pwc.once('did-navigate', () => this.emptyPopups.delete(pwc))
+    }
     pwc.on('dom-ready', () => void pwc.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {}))
-    pwc.on('did-create-window', (next) => this.wirePopup(next))
-    installNavigationGuards(pwc, (url, active) => {
-      if (!this.window.isDestroyed()) this.create(url, { active })
+    pwc.on('did-create-window', (next, details) => this.wirePopup(next, details.url))
+    installNavigationGuards(pwc, (url, active, body) => {
+      if (!this.window.isDestroyed()) this.create(url, { active, ...(body ? { post: { body, referrer: pwc.getURL() } } : {}) })
     })
   }
 
@@ -1201,11 +1240,11 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     // Pages (and extensions, e.g. Dashlane's login tab) can close themselves: drop the tab.
     wc.once('destroyed', () => this.close(tab.id))
     // OAuth popups (e.g. "Sign in with Google") must look like Chrome too, and get the same guards.
-    wc.on('did-create-window', (popup) => this.wirePopup(popup))
+    wc.on('did-create-window', (popup, details) => this.wirePopup(popup, details.url))
 
-    installNavigationGuards(wc, (url, active) => {
+    installNavigationGuards(wc, (url, active, body) => {
       // Like Chrome, links open right after the tab they come from.
-      this.create(url, { active, index: this.order.indexOf(tab.id) + 1 })
+      this.create(url, { active, openerId: tab.id, index: this.order.indexOf(tab.id) + 1, ...(body ? { post: { body, referrer: wc.getURL() } } : {}) })
     })
   }
 }

@@ -82,9 +82,9 @@ export function ExtensionActions({ bar, tools }: { bar: ExtensionBarSettings; to
 const ACTION_LABELS: Record<ToolAction, () => string> = {
   screenshot: () => t('Capture d’écran…'),
   record: () => t('Enregistrer l’écran…'),
-  translate: () => t('Traduire cette page'),
   colors: () => t('Prendre une couleur ({shortcut})', { shortcut: navigator.platform.startsWith('Mac') ? '⌘⇧K' : t('Ctrl+Maj+K') }),
-  brand: () => t('Analyser la charte graphique du site')
+  brand: () => t('Analyser la charte graphique du site'),
+  resources: () => t('Enregistrer dans les ressources ({shortcut})', { shortcut: navigator.platform.startsWith('Mac') ? '⌘⇧S' : t('Ctrl+Maj+S') })
 }
 
 function ToolButton({ tool, icon }: { tool: ToolAction; icon?: string }): JSX.Element {

@@ -3,6 +3,7 @@ import type { LangSetting } from './languages'
 import type { ZakToolId } from './tools'
 import type { SavedColor } from './colors'
 import type { RecordingShare } from './recordings'
+import type { ResourceToast } from './resources'
 import type { SearchEngine } from './url'
 
 export type TabId = number
@@ -217,6 +218,8 @@ export type FramedOverlayRequest =
   | { kind: 'screen-share'; frame: Rect; requestId: number; origin: string; audio: boolean }
   /** « Couleurs » (§6.8): the color just picked, a brand kit being read, or why it can't be done. Doesn't take the focus. */
   | { kind: 'colors-toast'; frame: Rect; toast: ColorsToast }
+  /** « Ressources » (§6.8): what was just kept (its tags and note), or why it can't be. */
+  | { kind: 'resource-toast'; frame: Rect; toast: ResourceToast }
 
 /** What a page can share (getDisplayMedia): a screen, a window or a tab of its window. */
 export interface ShareSource {

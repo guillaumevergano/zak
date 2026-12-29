@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appearanceCss, cleanFontName, EMPTY_APPEARANCE, normalizeAppearance, patchAppearance } from '../../src/shared/appearance'
+import { appearanceCss, cleanFontName, contrastOf, currentPalette, EMPTY_APPEARANCE, normalizeAppearance, PALETTES, paletteFrom, palettePatch, patchAppearance } from '../../src/shared/appearance'
 
 describe('appearance', () => {
   it('keeps only valid colors and fonts that differ from Zak’s own', () => {
@@ -35,5 +35,36 @@ describe('appearance', () => {
     expect(cleanFontName('Évasion Sans 2')).toBe('Évasion Sans 2')
     expect(cleanFontName("Inter'; }")).toBeNull()
     expect(cleanFontName('')).toBeNull()
+  })
+
+  it('makes readable palettes, ready-made or from any three colors', () => {
+    const seeds = [
+      ...PALETTES.flatMap((p) => [p.light, p.dark]),
+      { frame: '#f2e9d8', panel: '#808080', accent: '#ffff00' },
+      { frame: '#777777', panel: '#ffffff', accent: '#000080' }
+    ]
+    for (const seed of seeds) {
+      const c = paletteFrom(seed)
+      expect(contrastOf(c['cream-ink']!, c.cream!), JSON.stringify(seed)).toBeGreaterThanOrEqual(4.4)
+      expect(contrastOf(c['frame-text']!, c.frame!), JSON.stringify(seed)).toBeGreaterThanOrEqual(4)
+    }
+    for (const seed of PALETTES.flatMap((p) => [p.light, p.dark])) {
+      const c = paletteFrom(seed)
+      expect(contrastOf(c['cream-sub']!, c['cream-2']!)).toBeGreaterThanOrEqual(4.5)
+      expect(contrastOf(c['frame-sub']!, c.frame!)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('switches palettes, says which one is on, and keeps the fonts', () => {
+    const start = patchAppearance(EMPTY_APPEARANCE, { colors: { light: { pink: '#123456' } }, fonts: { ui: 'Inter' } })
+    expect(currentPalette(start)).toBeNull()
+    const ocean = patchAppearance(start, palettePatch('ocean'))
+    expect(currentPalette(ocean)).toBe('ocean')
+    expect(ocean.colors.light.pink).toBeUndefined()
+    // The tools' cards and selections follow the panel and the accent.
+    expect(appearanceCss(ocean)).toContain('--color-iris-bg:')
+    const back = patchAppearance(ocean, palettePatch('zak'))
+    expect(back).toEqual({ colors: { light: {}, dark: {} }, fonts: { ui: 'Inter', display: null, mono: null } })
+    expect(currentPalette(back)).toBe('zak')
   })
 })

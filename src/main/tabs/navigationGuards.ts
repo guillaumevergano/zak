@@ -1,4 +1,4 @@
-import type { WebContents } from 'electron'
+import type { PostBody, WebContents } from 'electron'
 import { isInternalUrl } from '../internal/InternalProtocol'
 
 /**
@@ -38,13 +38,26 @@ function isSameExtension(target: URL, openerUrl: string): boolean {
   return opener.protocol === 'chrome-extension:' && target.host !== '' && target.host.toLowerCase() === opener.host.toLowerCase()
 }
 
+/** What a page asks to open: an address, and the form it sends there (`<form target="_blank" method="post">`). */
+export interface PageOpenRequest {
+  url: string
+  postBody?: PostBody
+}
+
+/** The Content-Type of a form sent by a page. */
+export const postHeaders = ({ contentType, boundary }: PostBody): string =>
+  boundary && !/boundary=/i.test(contentType) ? `${contentType}; boundary=${boundary}` : contentType
+
+/** Pages whose next window.open is taken by Zak instead of making a tab (the assistant's downloads). */
+export const pageOpenInterceptors = new WeakMap<WebContents, (request: PageOpenRequest) => void>()
+
 /**
  * Guards of a page (a tab, or an OAuth popup): it can't navigate to internal pages, frame them,
  * redirect to them or open them, and window.open never makes a stray window. `onNewTab` opens
  * what a link or window.open asks for in a tab; without it, that is denied. OAuth-style popups
  * (explicit size or `popup` feature) get a real, sandboxed window in the same session.
  */
-export function installNavigationGuards(wc: WebContents, onNewTab?: (url: string, active: boolean) => void): void {
+export function installNavigationGuards(wc: WebContents, onNewTab?: (url: string, active: boolean, postBody?: PostBody) => void): void {
   const fromInternal = (): boolean => isInternalUrl(wc.getURL())
   wc.on('will-frame-navigate', (details) => {
     if (isInternalUrl(details.url) && !(details.isMainFrame && fromInternal())) details.preventDefault()
@@ -53,8 +66,13 @@ export function installNavigationGuards(wc: WebContents, onNewTab?: (url: string
   wc.on('will-redirect', (details) => {
     if (isInternalUrl(details.url)) details.preventDefault()
   })
-  wc.setWindowOpenHandler(({ url, disposition, features }) => {
+  wc.setWindowOpenHandler(({ url, disposition, features, postBody }) => {
     if (!isAllowedWindowOpenUrl(url, fromInternal(), wc.getURL())) return { action: 'deny' }
+    const intercept = pageOpenInterceptors.get(wc)
+    if (intercept) {
+      intercept({ url, ...(postBody ? { postBody } : {}) })
+      return { action: 'deny' }
+    }
     if (disposition === 'new-window' || /(^|,)\s*(popup|width|height)\b/.test(features)) {
       // The popup's contents are created by Chromium in the opener's session (cookies kept for
       // the sign-in); these preferences only make sure it never gets more than a tab has.
@@ -63,7 +81,7 @@ export function installNavigationGuards(wc: WebContents, onNewTab?: (url: string
         overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } }
       }
     }
-    onNewTab?.(url, disposition !== 'background-tab')
+    onNewTab?.(url, disposition !== 'background-tab', postBody)
     return { action: 'deny' }
   })
 }

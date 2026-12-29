@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, components, dialog, ipcMain, nativeTheme, shell, webContents, type IpcMainInvokeEvent } from 'electron'
 import { DOWNLOADS_PAGE_URL, NEWTAB_PAGE_URL, SETTINGS_PAGE_URL, UPDATES_PAGE_URL, WELCOME_PAGE_URL, type InvokeChannel, type InvokeChannels, type SendChannel, type SendChannels } from '@shared/ipc'
 import type { GeneralSettings, McpState } from '@shared/types'
-import { resolveLang, setLang, t, type LangSetting } from '@shared/i18n'
+import { getLang, resolveLang, setLang, t, type LangSetting } from '@shared/i18n'
 import { chromeUserAgent, identitySettled } from './userAgent'
 import { SessionManager } from './sessions/SessionManager'
 import { WindowManager } from './windows/WindowManager'
@@ -18,6 +18,9 @@ import { ColorsStore } from './store/colors'
 import { colorRoutes } from './tools/colorRoutes'
 import { Recordings } from './tools/Recordings'
 import { ZakShare } from './share/ZakShare'
+import { ResourceTool } from './tools/ResourceTool'
+import { resourceRoutes } from './tools/resourceRoutes'
+import { ResourcesStore } from './store/resources'
 import { recordingRoutes } from './tools/recordingRoutes'
 import { RecordingsStore } from './store/recordings'
 import { ExtensionsHost } from './extensions/ExtensionsHost'
@@ -80,6 +83,8 @@ import { installShortcuts } from './shortcuts/Shortcuts'
 import { openDatabase } from './store/db'
 import { AiController } from './ai/AiController'
 import { AiKeyStore } from './ai/AiKeyStore'
+import { PageDownloader } from './ai/PageDownloader'
+import { readPageLinks } from './ai/pageLinks'
 import { SqliteAiConversationStore } from './ai/AiConversationStore'
 import { ProviderRegistry } from './ai/providers/registry'
 import { FavoritesStore } from './store/favorites'
@@ -175,13 +180,15 @@ interface Services {
   screenshotTool: ScreenshotTool
   recordTool: RecordTool
   colorTool: ColorTool
+  resourceTool: ResourceTool
+  resources: ResourcesStore
   recordings: Recordings
   media: MediaController
   miniPlayer: MiniPlayer
   ai: AiController
 }
 
-function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media, miniPlayer, ai }: Services): void {
+function registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, resourceTool, resources, recordings, media, miniPlayer, ai }: Services): void {
   const windowOf = (event: IpcMainInvokeEvent | Electron.IpcMainEvent) => {
     const handle = windows.fromWebContents(event.sender)
     if (!handle) throw new Error('IPC from unknown window')
@@ -262,12 +269,15 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
     else if (tool === 'record') recordTool.start(handle)
     else if (tool === 'colors') void colorTool.pick(handle)
     else if (tool === 'brand') void colorTool.scan(handle)
-    else translateTool.translatePage(handle)
+    else if (tool === 'resources') void resourceTool.savePage(handle)
   })
   handle('colors:copy', (_e, hex, format) => colorTool.copy(hex, format))
   handle('colors:setFavorite', (_e, id, favorite) => colorTool.setFavorite(id, favorite))
   handle('colors:open', (e) => colorTool.openPage(windowOf(e)))
   handle('colors:privacy', () => colorTool.openPrivacy())
+  handle('resources:update', (_e, id, patch) => resources.update(id, patch))
+  handle('resources:remove', (_e, id) => resourceTool.remove(id))
+  handle('resources:open', (e, id) => resourceTool.openPage(windowOf(e), id))
   // The eyedropper's own windows (not browser windows): each call checks its sender.
   handle('colorpicker:setup', (e) => colorTool.setup(e.sender))
   handle('colorpicker:pick', (e, hex) => colorTool.choose(e.sender, hex))
@@ -338,6 +348,7 @@ function registerIpc({ windows, sidebar, favorites, history, settings, find, zoo
   handle('ai:clearHistory', (e) => ai.clearHistory(windowOf(e)))
   handle('ai:sendMessage', (e, input) => ai.sendMessage(windowOf(e), input))
   handle('ai:cancel', (e) => ai.cancel(windowOf(e)))
+  handle('ai:action', (e, messageId, verb) => ai.runAction(windowOf(e), messageId, verb))
 }
 
 // The screen recorder's « Son de l'ordinateur » on macOS: system audio through ScreenCaptureKit.
@@ -385,14 +396,21 @@ app.whenReady().then(async () => {
     keys: new AiKeyStore(db, keychainCipher, keychainIsSafe),
     persistent: new SqliteAiConversationStore(db),
     registry: new ProviderRegistry(undefined, {}, { sandboxDir: join(app.getPath('userData'), 'ai-sandbox'), clientVersion: app.getVersion() }),
-    keychainAvailable: keychainIsSafe
+    keychainAvailable: keychainIsSafe,
+    readLinks: readPageLinks,
+    downloader: { run: (...args) => pageDownloader.run(...args) },
+    showFile: (path) => shell.showItemInFolder(path)
   })
   windows.on('window-closing', (handle) => ai.windowClosing(handle))
   aiController = ai
   const colorsStore = new ColorsStore(db)
   const colorTool = new ColorTool(settings, windows, colorsStore)
   windows.colorTool = colorTool
-  const recordings = new Recordings(new RecordingsStore(db), new ZakShare(app.getPath('userData')), windows)
+  const sharing = new ZakShare(app.getPath('userData'))
+  const recordings = new Recordings(new RecordingsStore(db), sharing, windows)
+  const resources = new ResourcesStore(db)
+  const resourceTool = new ResourceTool(settings, windows, resources, sharing, (url) => safeBrowsing.check(url) !== null)
+  windows.resourceTool = resourceTool
   recordTool.recordings = recordings
   const favorites = new FavoritesStore(db)
   const history = new HistoryStore(db)
@@ -441,6 +459,7 @@ app.whenReady().then(async () => {
       sidebar,
       settings,
       mods,
+      resources,
       extensions: () => extensions,
       applySettings: applyTheme
     })
@@ -483,13 +502,13 @@ app.whenReady().then(async () => {
   settings.markSchema()
   const headlines = new Headlines(() => settings.getGeneral())
   headlines.warmUp()
-  const toolsInMenu = (): string => `${settings.getTools().screenshot.enabled}/${settings.getTools().record.enabled}/${settings.getTools().colors.enabled}`
+  const toolsInMenu = (): string => `${settings.getTools().screenshot.enabled}/${settings.getTools().record.enabled}/${settings.getTools().colors.enabled}/${settings.getTools().resources.enabled}`
   let shownInMenu = toolsInMenu()
   settings.onChange(() => {
     headlines.warmUp()
     applyTheme(settings.getGeneral())
     cookieTool.refresh()
-    // The screenshot or recording tool switched on or off: its menu entry (and shortcut) comes or goes.
+    // A tool of the File menu switched on or off: its entry (and shortcut) comes or goes.
     if (toolsInMenu() !== shownInMenu) {
       shownInMenu = toolsInMenu()
       refreshMenu()
@@ -522,12 +541,18 @@ app.whenReady().then(async () => {
     isDangerous: (url) => safeBrowsing.check(url) !== null,
     allow: (url) => safeBrowsing.allow(url)
   })
+  const pageDownloader = new PageDownloader({
+    downloads,
+    downloadDir: () => settings.getGeneral().downloadDir,
+    askWhereToSave: () => settings.getGeneral().askWhereToSave,
+    isDangerous: (url) => safeBrowsing.check(url) !== null
+  })
   permissions.attach(browsingSession, false)
   screenShare.attach(browsingSession)
   downloads.attach(browsingSession, true)
   const passwordStore = new PasswordStore(db, keychainCipher)
   const passwords = new PasswordManager(passwordStore, windows, () => settings.getGeneral().savePasswords && keychainIsSafe())
-  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, recordings, media: new MediaController(windows), miniPlayer, ai })
+  registerIpc({ windows, sidebar, favorites, history, settings, find, zoom, permissions, downloads, passwords, translateTool, screenshotTool, recordTool, colorTool, resourceTool, resources, recordings, media: new MediaController(windows), miniPlayer, ai })
   // zak://updates: the tab already open is brought back (and read again).
   const updater = new Updater(() => {
     const handle = windows.focusedNormal()
@@ -555,6 +580,11 @@ app.whenReady().then(async () => {
       pick: (handle: Parameters<ColorTool['scan']>[0]) => void colorTool.pick(handle),
       scan: (handle: Parameters<ColorTool['scan']>[0]) => void colorTool.scan(handle),
       open: (handle: Parameters<ColorTool['openPage']>[0]) => colorTool.openPage(handle)
+    },
+    resources: {
+      enabled: () => resourceTool.enabled(),
+      save: (handle: Parameters<ResourceTool['savePage']>[0]) => void resourceTool.savePage(handle),
+      open: (handle: Parameters<ResourceTool['openPage']>[0]) => resourceTool.openPage(handle)
     }
   }
   const refreshMenu = (): void => installAppMenu(windows, menuCommands)
@@ -602,6 +632,34 @@ app.whenReady().then(async () => {
     const pages = withHistory ? history.importVisits(readChromiumHistory(profile)) : 0
     return { ...added, pages }
   }
+  const importBookmarksFile = async (): Promise<{ favorites: number; folders: number } | null> => {
+    const result = await dialog.showOpenDialog({
+      title: t('Importer des favoris'),
+      properties: ['openFile'],
+      filters: [{ name: t('Favoris (HTML)'), extensions: ['html', 'htm'] }]
+    })
+    return result.canceled || !result.filePaths[0] ? null : sidebar.importBookmarks(result.filePaths[0])
+  }
+  const passwordApi = passwordRoutes(passwordStore)
+  /**
+   * The language picked on the welcome page. The interface gets its language when a window is made:
+   * with the welcome page alone, a new window takes the place of this one, in that language. With
+   * other tabs open, nothing moves: it applies at the next launch, like in the settings.
+   */
+  const setWelcomeLanguage = (language: GeneralSettings['language']): { now: boolean } => {
+    settings.setGeneral({ language })
+    const chosen = resolveLang(language, app.getLocale())
+    const [handle, ...others] = windows.all()
+    if (!handle || others.length > 0 || handle.private || handle.tabs.getState().tabs.length !== 1) return { now: chosen === getLang() }
+    if (chosen === getLang()) return { now: true }
+    setLang(chosen)
+    refreshMenu()
+    const next = windows.create([WELCOME_PAGE_URL], { bounds: handle.window.getBounds() })
+    next.window.once('show', () => {
+      if (!handle.window.isDestroyed()) handle.window.close()
+    })
+    return { now: true }
+  }
   /** zak://downloads routes, for the session the page belongs to (private windows: their own list). */
   const downloadRoutes = (ses: Electron.Session) =>
     ({
@@ -638,11 +696,16 @@ app.whenReady().then(async () => {
       const tools = settings.getTools()
       return settings.setTools({ ...tools, colors: { ...tools.colors, ...patch } })
     },
+    'extensions/setResources': (patch) => {
+      const tools = settings.getTools()
+      return settings.setTools({ ...tools, resources: { ...tools.resources, ...patch } })
+    },
     'extensions/setCookies': (patch) => {
       const tools = settings.getTools()
       return settings.setTools({ ...tools, cookies: { ...tools.cookies, ...patch } })
     },
     ...colorRoutes(colorsStore, colorTool, settings, windows),
+    ...resourceRoutes(resources, resourceTool, settings, windows, recordings),
     ...recordingRoutes(recordings, windows, recordTool),
     'updates/state': () => updater.state(),
     'updates/install': () => {
@@ -689,14 +752,7 @@ app.whenReady().then(async () => {
     }),
     'settings/listExtensions': async () => ({ tools: enabledTools(settings.getTools()), extensions: await extensions.list() }),
     'settings/setExtensionBar': (bar) => settings.setExtensionBar(bar),
-    'settings/importBookmarks': async () => {
-      const result = await dialog.showOpenDialog({
-        title: t('Importer des favoris'),
-        properties: ['openFile'],
-        filters: [{ name: t('Favoris (HTML)'), extensions: ['html', 'htm'] }]
-      })
-      return result.canceled || !result.filePaths[0] ? null : sidebar.importBookmarks(result.filePaths[0])
-    },
+    'settings/importBookmarks': importBookmarksFile,
     'settings/mcp': () => mcpState(),
     'settings/mcpTools': () => zakMcp.tools(),
     'settings/setMcp': async ({ enabled }) => {
@@ -764,14 +820,18 @@ app.whenReady().then(async () => {
     'welcome/state': () => ({
       sources: importBrowsers().map((b) => ({ id: b.id, browser: b.name })),
       defaultBrowser: defaultBrowserStatus(),
-      language: settings.getGeneral().language
+      language: settings.getGeneral().language,
+      searchEngine: settings.getGeneral().searchEngine
     }),
     'welcome/importProfiles': ({ browser }) => importProfiles(browser),
     'welcome/openFilesPrivacy': () => openFilesPrivacy(),
-    'welcome/importFrom': ({ profile }) => importProfile(profile, true, true),
+    'welcome/importFrom': ({ profile, bookmarks, history: withHistory }) => importProfile(profile, bookmarks, withHistory),
+    'welcome/importBookmarks': importBookmarksFile,
+    'welcome/importPasswords': passwordApi['passwords/import'],
     'welcome/makeDefaultBrowser': () => makeDefaultBrowser(),
-    'welcome/setLanguage': ({ language }) => {
-      settings.setGeneral({ language })
+    'welcome/setLanguage': ({ language }) => setWelcomeLanguage(language),
+    'welcome/setSearchEngine': ({ searchEngine }) => {
+      settings.setGeneral({ searchEngine })
       return null
     },
     // Réglages → « Barre latérale réduite »: the window the settings are open in.
@@ -842,7 +902,7 @@ app.whenReady().then(async () => {
       session.reopenPrevious()
       return null
     },
-    ...passwordRoutes(passwordStore),
+    ...passwordApi,
     'error/proceed': ({ url }) => {
       safeBrowsing.allow(url)
       return null

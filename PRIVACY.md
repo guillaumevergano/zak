@@ -58,16 +58,23 @@ turn this protection off in Settings → Security.
   **Share a link**: see the next section.
 - **Colors** (eyedropper, brand kits) never leave your computer; a brand kit keeps the logo and
   icon fetched from the site itself.
+- **Resources** (pages, posts and repositories you save) are kept in your profile folder, with their
+  pictures, your tags and your note. Saving a link loads that page in the background, without your
+  cookies. A copy only leaves your computer when you click **Create an online link**: see the next
+  section. An AI agent you connected can read them: see *AI agents* below.
 - **AI assistant** (the panel on the right): nothing is sent until you ask a question. Your question,
-  the conversation so far and the text of the pages shown as attached then go to the provider you
+  the conversation so far, and the text of the pages shown as attached with the names of their links and
+  buttons (folded ones too), then go to the provider you
   chose, through its own command-line tool and your own account: OpenAI (ChatGPT / Codex), or Google
   (Gemini) in Zak 0.4.0 and 0.4.1. Their privacy policies apply. The page you're on is attached by default, except in
   private windows; one click in the panel leaves it out. Conversations are kept in your profile folder, and you
-  can delete them in the panel; those of private windows stay in memory only.
+  can delete them in the panel; those of private windows stay in memory only. When you ask it to download
+  a page's documents, Zak fetches them from the site itself once you confirm; the files are not sent to
+  the provider.
 
-## Zak account and shared videos
+## Zak account, shared videos and online resources
 
-You need a Zak account to record your screen and to share a video. Nothing else in Zak asks for one.
+You need a Zak account to record your screen, to share a video and to put a resource online. Nothing else in Zak asks for one.
 
 **Your account.** There is no password: you type your e-mail address and we send it a 6-digit code.
 On our server we keep:
@@ -93,6 +100,11 @@ and view counts), and share or stop sharing a video.
 size and date. **Anyone who has the link can watch it**, at `hellozak.com/v/…`, without an account:
 only share what you are happy for them to see.
 
+**Resources you put online.** When you click **Create an online link** and confirm, Zak sends the copy
+(its text, pictures, title, author and original address) to our server and storage. Your note and
+your tags are not sent. **Anyone who has the link can read it**, at `hellozak.com/r/…`. We don't
+count its readers. **Take offline**, or deleting the resource, deletes that copy from our servers.
+
 **People who watch.** We count views without cookies: one per viewer, per video and per day. A
 viewer is a hash of their shortened IP address, their browser and the day, so it can't be followed
 from one day to the next. Our web server also keeps an access log, with shortened IP addresses.
@@ -103,7 +115,8 @@ from one day to the next. Our web server also keeps an access log, with shortene
   preview and its views from our servers, and the link stops working. The file on your computer stays.
 - **Signing out** doesn't delete anything on our servers: your account keeps its videos, and their
   links keep working.
-- **Deleting your account**: Zak has no button for it yet. Stop sharing your videos, then write to
+- **Deleting your account**: Zak has no button for it yet. Stop sharing your videos and take your
+  resources offline, then write to
   [team@hellozak.com](mailto:team@hellozak.com), and we'll delete the account and its e-mail address. You can ask
   the same way for a copy of what we keep about you, or to correct it.
 
@@ -111,7 +124,8 @@ from one day to the next. Our web server also keeps an access log, with shortene
 
 If you turn on *Let Claude Code or Codex drive Zak*, Zak listens on your computer only
 (127.0.0.1), behind a secret token, for the agent you connected. That agent can see your open tabs
-(titles and addresses), favorites and settings, and act on them; never the content of pages, your
+(titles and addresses), favorites and settings, and act on them, and read the resources you saved
+(their copy, tags and note); never the content of any other page, your
 history, passwords or cookies. What the agent does with what it sees is governed by that agent's
 own privacy policy. It is off by default.
 

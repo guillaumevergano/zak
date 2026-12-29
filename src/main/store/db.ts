@@ -110,7 +110,23 @@ const MIGRATIONS: string[] = [
    CREATE INDEX ai_conversations_updated ON ai_conversations(updated_at DESC);`,
   // 14 — an AI key is bound to the origin it was saved for (Ollama / custom server): moved to
   // another address, it is not sent there.
-  `ALTER TABLE ai_provider_keys ADD COLUMN base_origin TEXT;`
+  `ALTER TABLE ai_provider_keys ADD COLUMN base_origin TEXT;`,
+  // 15 — « Ressources » (§6.8, zak://resources): what is kept (one row per address, tags as JSON),
+  // its copy in Markdown and the pictures of the copy, and its link once online.
+  `CREATE TABLE resources (
+     id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, kind TEXT NOT NULL,
+     author TEXT NOT NULL DEFAULT '', excerpt TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '',
+     note TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]',
+     share_id TEXT, share_link TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX resources_created_at ON resources(created_at);
+   CREATE TABLE resource_images (
+     resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+     n INTEGER NOT NULL, src TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL,
+     PRIMARY KEY (resource_id, n)
+   );`,
+  // 16 — what the assistant proposed to do under an answer (AiDownloadAction as JSON).
+  `ALTER TABLE ai_messages ADD COLUMN action TEXT;`
 ]
 
 export function openDatabase(dir: string): Db {

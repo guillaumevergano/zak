@@ -42,14 +42,16 @@ describe('extension bar', () => {
 
   it("gives Zak's tools an id of their own, among the extensions", () => {
     expect(toolBarId('screenshot')).toBe('zak:screenshot')
-    expect(barToolOf('zak:translate')).toBe('translate')
+    expect(barToolOf('zak:translate')).toBeNull()
     expect(barToolOf('cjpalhdlnbpafiamejdnhcphjbkeiagm')).toBeNull()
     expect(barToolOf('zak:record')).toBe('record')
     expect(barToolOf('zak:brand')).toBe('brand')
     expect(barToolOf('zak:other')).toBeNull()
-    expect(enabledTools(DEFAULT_TOOLS)).toEqual(['screenshot', 'record', 'translate', 'colors', 'cookies'])
-    expect(enabledTools({ ...DEFAULT_TOOLS, screenshot: { enabled: false } })).toEqual(['record', 'translate', 'colors', 'cookies'])
-    // « Couleurs » has two icons: the eyedropper and the brand kit; « Cookies » has none.
-    expect(toolActions(enabledTools(DEFAULT_TOOLS))).toEqual(['screenshot', 'record', 'translate', 'colors', 'brand'])
+    expect(enabledTools(DEFAULT_TOOLS)).toEqual(['screenshot', 'record', 'translate', 'colors', 'resources', 'cookies'])
+    expect(enabledTools({ ...DEFAULT_TOOLS, screenshot: { enabled: false } })).toEqual(['record', 'translate', 'colors', 'resources', 'cookies'])
+    // « Couleurs » has two icons: the eyedropper and the brand kit; « Traduction » and « Cookies » have none.
+    expect(toolActions(enabledTools(DEFAULT_TOOLS))).toEqual(['screenshot', 'record', 'colors', 'brand', 'resources'])
+    // On, a tool always shows its icon: one hidden by an older version comes back.
+    expect(normalizeExtensionBar({ hidden: ['zak:colors', 'one'] }).hidden).toEqual(['one'])
   })
 })
