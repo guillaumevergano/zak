@@ -330,8 +330,8 @@ export const EN_UI: Record<string, string> = {
   Sombre: 'Dark',
   Système: 'System',
   'Mettre en veille les onglets inactifs': 'Put inactive tabs to sleep',
-  'Libère la mémoire des onglets restés en arrière-plan. Ils se rechargent quand vous y revenez ; ceux qui jouent du son ou ont un formulaire en cours ne sont pas mis en veille.':
-    'Frees the memory of tabs left in the background. They reload when you return to them; tabs playing sound or with a form in progress are never put to sleep.',
+  'Libère la mémoire des onglets restés en arrière-plan, plus tôt si l’ordinateur en manque. Ils se rechargent quand vous y revenez. Restent éveillés ceux qui jouent du son, sont en appel, contiennent un texte en cours ou peuvent envoyer des notifications.':
+    'Frees the memory of tabs left in the background, sooner if the computer runs short of it. They reload when you return to them. Tabs stay awake if they play sound, are in a call, hold text you are writing or may send notifications.',
   Jamais: 'Never',
   'Après {n} minutes': 'After {n} minutes',
   'Après 1 heure': 'After 1 hour',

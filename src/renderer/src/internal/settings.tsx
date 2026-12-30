@@ -189,7 +189,7 @@ function SettingsPage(): JSX.Element {
         <Row
           title={t('Mettre en veille les onglets inactifs')}
           detail={t(
-            'Libère la mémoire des onglets restés en arrière-plan. Ils se rechargent quand vous y revenez ; ceux qui jouent du son ou ont un formulaire en cours ne sont pas mis en veille.'
+            'Libère la mémoire des onglets restés en arrière-plan, plus tôt si l’ordinateur en manque. Ils se rechargent quand vous y revenez. Restent éveillés ceux qui jouent du son, sont en appel, contiennent un texte en cours ou peuvent envoyer des notifications.'
           )}
         >
           <select

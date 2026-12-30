@@ -1,6 +1,7 @@
 import { desktopCapturer, webContents as allWebContents, type Session, type Streams, type WebContents, type WebFrameMain } from 'electron'
 import type { ShareSource, ShareSources } from '@shared/types'
 import type { RecordTool } from '../tools/RecordTool'
+import { TabManager } from '../tabs/TabManager'
 import type { BrowserWindowHandle, WindowManager } from '../windows/WindowManager'
 
 interface Pending {
@@ -79,6 +80,7 @@ export class ScreenShare {
     if (choice.sourceId.startsWith(TAB_PREFIX)) {
       const tab = pending.handle.tabs.get(Number(choice.sourceId.slice(TAB_PREFIX.length)))
       if (!tab || tab.isDestroyed()) return null
+      TabManager.sharedPages.add(tab)
       // The tab's sound stays audible while shared, as in Chrome.
       return { video: tab.mainFrame, ...(audio ? { audio: tab.mainFrame, enableLocalEcho: true } : {}) }
     }

@@ -428,7 +428,7 @@ export const PT: Record<string, string> = {
   'Sombre': 'Escuro',
   'Système': 'Sistema',
   'Mettre en veille les onglets inactifs': 'Suspender guias inativas',
-  'Libère la mémoire des onglets restés en arrière-plan. Ils se rechargent quand vous y revenez ; ceux qui jouent du son ou ont un formulaire en cours ne sont pas mis en veille.': 'Libera a memória das guias deixadas em segundo plano. Elas recarregam quando você volta a elas; guias reproduzindo som ou com um formulário em andamento nunca são suspensas.',
+  'Libère la mémoire des onglets restés en arrière-plan, plus tôt si l’ordinateur en manque. Ils se rechargent quand vous y revenez. Restent éveillés ceux qui jouent du son, sont en appel, contiennent un texte en cours ou peuvent envoyer des notifications.': 'Libera a memória das guias deixadas em segundo plano, mais cedo se faltar memória no computador. Elas recarregam quando você volta a elas. Continuam ativas as que reproduzem som, estão em chamada, têm um texto em andamento ou podem enviar notificações.',
   'Jamais': 'Nunca',
   'Après {n} minutes': 'Após {n} minutos',
   'Après 1 heure': 'Após 1 hora',

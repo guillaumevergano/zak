@@ -26,6 +26,8 @@ interface Settings {
   onboarded: boolean
   /** The last version of Zak opened; after an update the release notes open once. */
   lastSeenVersion: string | null
+  /** Tab sleep, on by default since 0.4.5, was applied to this profile (adoptTabSleep). */
+  tabSleepAdopted: boolean
   /** Mods in use (folder names in the mods folder), null = Zak's own. */
   mods: { theme: string | null; newtab: string | null }
   /** Zak's MCP server (mcp/ZakMcpServer.ts): off by default; port and token kept across launches. */
@@ -37,6 +39,9 @@ interface Settings {
   /** AI assistant sidebar (ai/AiController.ts). Never its API keys: those are encrypted in SQLite. */
   ai: AiSettings
 }
+
+/** Background tabs sleep after half an hour, unless chosen otherwise. */
+export const DEFAULT_SLEEP_MINUTES = 30
 
 const SCHEMA_URL = 'https://raw.githubusercontent.com/guillaumevergano/zak/main/docs/customize/settings.schema.json'
 
@@ -61,7 +66,7 @@ export class SettingsStore {
   private store = new Store<Settings>({
     // The file can be edited by hand or by an AI agent (docs/customize/): changes apply at once.
     watch: true,
-    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, lastSeenVersion: null, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS, ai: DEFAULT_AI_SETTINGS }
+    defaults: { sidebar: DEFAULT_SIDEBAR, disabledExtensions: [], unpackedExtensions: [], approvedExtensions: {}, pip: DEFAULT_PIP_SETTINGS, general: {}, extensionBar: DEFAULT_EXTENSION_BAR, onboarded: false, lastSeenVersion: null, tabSleepAdopted: false, mods: { theme: null, newtab: null }, mcp: { enabled: false, port: 0, token: '' }, appearance: EMPTY_APPEARANCE, tools: DEFAULT_TOOLS, ai: DEFAULT_AI_SETTINGS }
   })
 
   /** Where the settings live (config.json in the profile folder), for « Ouvrir le fichier de réglages ». */
@@ -73,6 +78,17 @@ export class SettingsStore {
   markSchema(): void {
     const raw = this.store as unknown as Store<Record<string, unknown>>
     if (raw.get('$schema') !== SCHEMA_URL) raw.set('$schema', SCHEMA_URL)
+  }
+
+  /**
+   * Once per profile: tab sleep used to be off by default, and saving any other general setting
+   * wrote that 0 to the file. It becomes the new default; a « Jamais » chosen from now on stays.
+   */
+  adoptTabSleep(): void {
+    if (this.store.get('tabSleepAdopted')) return
+    const general = this.store.get('general')
+    if (general.sleepTabsAfter === 0) this.store.set('general', { ...general, sleepTabsAfter: DEFAULT_SLEEP_MINUTES })
+    this.store.set('tabSleepAdopted', true)
   }
 
   /** Any change, including one made to the file outside Zak. */
@@ -252,7 +268,7 @@ export function normalizeGeneral(raw: Partial<GeneralSettings>): GeneralSettings
     askWhereToSave: raw.askWhereToSave === true,
     safeBrowsing: raw.safeBrowsing !== false,
     savePasswords: raw.savePasswords !== false,
-    sleepTabsAfter: [0, 15, 30, 60, 120].includes(raw.sleepTabsAfter as number) ? (raw.sleepTabsAfter as number) : 0,
+    sleepTabsAfter: [0, 15, 30, 60, 120].includes(raw.sleepTabsAfter as number) ? (raw.sleepTabsAfter as number) : DEFAULT_SLEEP_MINUTES,
     newtabHeadlines: headlineSources(raw.newtabHeadlines ?? (raw as { newtabHeadline?: unknown }).newtabHeadline),
     newtabTitle: typeof raw.newtabTitle === 'string' ? raw.newtabTitle.slice(0, 80) : '',
     newtabSubtitle: typeof raw.newtabSubtitle === 'string' ? raw.newtabSubtitle.slice(0, 120) : ''

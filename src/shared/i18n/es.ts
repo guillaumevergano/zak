@@ -428,7 +428,7 @@ export const ES: Record<string, string> = {
   'Sombre': 'Oscuro',
   'Système': 'Sistema',
   'Mettre en veille les onglets inactifs': 'Poner en reposo las pestañas inactivas',
-  'Libère la mémoire des onglets restés en arrière-plan. Ils se rechargent quand vous y revenez ; ceux qui jouent du son ou ont un formulaire en cours ne sont pas mis en veille.': 'Libera la memoria de las pestañas que quedan en segundo plano. Se recargan cuando vuelves a ellas; las pestañas que reproducen sonido o con un formulario a medias nunca se ponen en reposo.',
+  'Libère la mémoire des onglets restés en arrière-plan, plus tôt si l’ordinateur en manque. Ils se rechargent quand vous y revenez. Restent éveillés ceux qui jouent du son, sont en appel, contiennent un texte en cours ou peuvent envoyer des notifications.': 'Libera la memoria de las pestañas que quedan en segundo plano, antes si al ordenador le falta. Se recargan cuando vuelves a ellas. Siguen activas las que reproducen sonido, están en una llamada, tienen un texto a medias o pueden enviar notificaciones.',
   'Jamais': 'Nunca',
   'Après {n} minutes': 'Después de {n} minutos',
   'Après 1 heure': 'Después de 1 hora',

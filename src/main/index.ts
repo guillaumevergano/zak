@@ -421,7 +421,7 @@ app.whenReady().then(async () => {
   TabManager.sleepAfterMinutes = () => settings.getGeneral().sleepTabsAfter || null
   // e2e tests (ZAK_USER_DATA): put idle tabs to sleep now instead of waiting for the timer.
   if (testProfile) {
-    Object.assign(globalThis, { zakSleepIdleTabs: () => windows.all().forEach((w) => w.tabs.sleepIdleTabs(Date.now() + 864e5)) })
+    Object.assign(globalThis, { zakSleepIdleTabs: () => Promise.all(windows.all().map((w) => w.tabs.sleepIdleTabs(Date.now() + 864e5))).then(() => undefined) })
   }
   // Zak's theme for its own windows; web pages get the computer's light or dark mode (or the
   // one chosen in Réglages), whatever Zak's theme (tabs/colorScheme.ts).
@@ -500,6 +500,7 @@ app.whenReady().then(async () => {
   })
   // The settings file can be edited outside Zak (by hand, Claude Code, Codex): apply it at once.
   settings.markSchema()
+  settings.adoptTabSleep()
   const headlines = new Headlines(() => settings.getGeneral())
   headlines.warmUp()
   const toolsInMenu = (): string => `${settings.getTools().screenshot.enabled}/${settings.getTools().record.enabled}/${settings.getTools().colors.enabled}/${settings.getTools().resources.enabled}`

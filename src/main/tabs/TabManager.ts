@@ -4,6 +4,8 @@ import { WebContentsView, type BaseWindow, type BrowserWindow, type Session, typ
 import type { LayoutInsets, PageScroll, Rect, TabGroupInfo, TabId, TabInfo, TabSplitInfo, TabsState } from '@shared/types'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { SCROLL_PREFIX, SCROLL_WORLD_ID, scrollScript, scrollToScript } from './scrollScript'
+import { KEEP_AWAKE_SCRIPT, SLEEP_WORLD_ID, TYPING_SCRIPT } from './sleepGuard'
+import { TIGHT_SLEEP_MINUTES, memoryIsTight } from './memoryPressure'
 import { SWIPE_PREFIX, SWIPE_WORLD_ID, swipeScript } from './swipeScript'
 import { endOfGroup, groupAt, nextColor, usedGroups } from './groups'
 import { outsideSplits, partnerOf, repairSplits, splitOf } from './splits'
@@ -186,6 +188,9 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
    */
   static sleepAfterMinutes: () => number | null = () => null
 
+  /** Tabs a page was let share (permissions/ScreenShare.ts): awake for as long as they are captured. */
+  static readonly sharedPages = new WeakSet<WebContents>()
+
   /** Zoom remembered for the site of a URL (ZoomController); set once by index.ts. */
   static siteZoom: (url: string) => number = () => 1
 
@@ -208,7 +213,7 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     super()
     window.on('resize', () => this.layout())
     window.on('leave-full-screen', () => this.onWindowLeftFullScreen())
-    const timer = setInterval(() => this.sleepIdleTabs(), 60_000)
+    const timer = setInterval(() => void this.checkIdleTabs(), 60_000)
     timer.unref()
     window.once('closed', () => clearInterval(timer))
   }
@@ -217,18 +222,41 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
    * Unloads the background tabs left alone long enough: the page is replaced by about:blank (its
    * renderer and memory are freed) and comes back, reloaded, when the tab is shown again. Like
    * Chrome's Memory Saver: not a tab playing sound, a loading one, or a page that asks before
-   * leaving (beforeunload cancels the navigation, so the tab stays awake).
+   * leaving (beforeunload cancels the navigation, so the tab stays awake), nor one that would lose
+   * something (sleepGuard.ts). `tight`: the computer is short of memory, tabs don't wait as long.
    */
-  sleepIdleTabs(now = Date.now()): void {
-    const minutes = TabManager.sleepAfterMinutes()
-    if (minutes === null) return
-    for (const tab of this.tabs.values()) {
+  async sleepIdleTabs(now = Date.now(), tight = false): Promise<void> {
+    const setting = TabManager.sleepAfterMinutes()
+    if (setting === null) return
+    const minutes = tight ? Math.min(setting, TIGHT_SLEEP_MINUTES) : setting
+    const idle = (tab: Tab): boolean => {
       const wc = tab.wc
-      if (this.shown.has(tab.id) || this.lent.has(tab.id) || tab.asleep || wc.isDestroyed()) continue
-      if (now - tab.lastActive < minutes * 60_000) continue
-      if (wc.isCurrentlyAudible() || wc.isLoading() || !/^https?:/.test(wc.getURL())) continue
-      this.sleep(tab)
+      if (!this.tabs.has(tab.id) || this.shown.has(tab.id) || this.lent.has(tab.id) || tab.asleep || wc.isDestroyed()) return false
+      if (now - tab.lastActive < minutes * 60_000) return false
+      return !wc.isCurrentlyAudible() && !(TabManager.sharedPages.has(wc) && wc.isBeingCaptured()) && !wc.isLoading() && /^https?:/.test(wc.getURL())
     }
+    const candidates = [...this.tabs.values()].filter(idle)
+    await Promise.all(
+      candidates.map(async (tab) => {
+        // The tab may have been shown, closed or put to sleep while its page answered.
+        if (!(await this.keepsAwake(tab.wc)) && idle(tab)) this.sleep(tab)
+      })
+    )
+  }
+
+  /** The minute timer: asks how the computer's memory is doing only when tabs may sleep. */
+  private async checkIdleTabs(): Promise<void> {
+    if (TabManager.sleepAfterMinutes() === null) return
+    await this.sleepIdleTabs(Date.now(), await memoryIsTight())
+  }
+
+  /** Whether the page has something to lose; one that doesn't answer is left alone. */
+  private keepsAwake(wc: WebContents): Promise<boolean> {
+    const answer = wc.executeJavaScriptInIsolatedWorld(SLEEP_WORLD_ID, [{ code: KEEP_AWAKE_SCRIPT }]).then(
+      (busy) => busy !== false,
+      () => true
+    )
+    return Promise.race([answer, delay(2000).then(() => true)])
   }
 
   private sleep(tab: Tab): void {
@@ -1203,6 +1231,7 @@ export class TabManager extends EventEmitter<TabManagerEvents> {
     wc.on('dom-ready', () => {
       void wc.insertCSS(SCROLLBAR_CSS, { cssOrigin: 'user' }).catch(() => {})
       void wc.insertCSS(NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {})
+      void wc.executeJavaScriptInIsolatedWorld(SLEEP_WORLD_ID, [{ code: TYPING_SCRIPT }]).catch(() => {})
       void wc.executeJavaScriptInIsolatedWorld(SCROLL_WORLD_ID, [{ code: scrollScript(tab.scrollNonce) }]).catch(() => {})
       this.armSwipe(tab)
     })
