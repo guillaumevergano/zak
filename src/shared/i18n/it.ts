@@ -428,7 +428,7 @@ export const IT: Record<string, string> = {
   'Sombre': 'Scuro',
   'Système': 'Sistema',
   'Mettre en veille les onglets inactifs': 'Sospendi le schede inattive',
-  'Libère la mémoire des onglets restés en arrière-plan. Ils se rechargent quand vous y revenez ; ceux qui jouent du son ou ont un formulaire en cours ne sont pas mis en veille.': 'Libera la memoria delle schede rimaste in background. Si ricaricano quando ci torni; quelle che riproducono audio o hanno un modulo in compilazione non vengono mai sospese.',
+  'Libère la mémoire des onglets restés en arrière-plan, plus tôt si l’ordinateur en manque. Ils se rechargent quand vous y revenez. Restent éveillés ceux qui jouent du son, sont en appel, contiennent un texte en cours ou peuvent envoyer des notifications.': 'Libera la memoria delle schede rimaste in background, prima se il computer ne ha poca. Si ricaricano quando ci torni. Restano attive quelle che riproducono audio, sono in chiamata, contengono un testo in corso o possono inviare notifiche.',
   'Jamais': 'Mai',
   'Après {n} minutes': 'Dopo {n} minuti',
   'Après 1 heure': 'Dopo 1 ora',

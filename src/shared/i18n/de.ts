@@ -428,7 +428,7 @@ export const DE: Record<string, string> = {
   'Sombre': 'Dunkel',
   'Système': 'System',
   'Mettre en veille les onglets inactifs': 'Inaktive Tabs in den Ruhezustand versetzen',
-  'Libère la mémoire des onglets restés en arrière-plan. Ils se rechargent quand vous y revenez ; ceux qui jouent du son ou ont un formulaire en cours ne sont pas mis en veille.': 'Gibt den Speicher von Tabs im Hintergrund frei. Sie werden neu geladen, wenn Sie zu ihnen zurückkehren; Tabs, die Ton abspielen oder ein offenes Formular haben, werden nie in den Ruhezustand versetzt.',
+  'Libère la mémoire des onglets restés en arrière-plan, plus tôt si l’ordinateur en manque. Ils se rechargent quand vous y revenez. Restent éveillés ceux qui jouent du son, sont en appel, contiennent un texte en cours ou peuvent envoyer des notifications.': 'Gibt den Speicher von Tabs im Hintergrund frei, früher, wenn er am Computer knapp wird. Sie werden neu geladen, wenn Sie zu ihnen zurückkehren. Wach bleiben Tabs, die Ton abspielen, in einem Anruf sind, einen angefangenen Text enthalten oder Benachrichtigungen senden dürfen.',
   'Jamais': 'Nie',
   'Après {n} minutes': 'Nach {n} Minuten',
   'Après 1 heure': 'Nach 1 Stunde',

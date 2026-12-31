@@ -1,5 +1,6 @@
 import { release } from 'node:os'
 import { MEDIA_HOOK } from './media/pageScripts'
+import { VIDEO_CODEC_HOOK } from './media/videoCodecs'
 
 
 /**
@@ -181,6 +182,8 @@ export async function manageIdentity(wc: Electron.WebContents): Promise<void> {
     await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: CHROME_OBJECT_SHIM })
     // The media controls of the sidebar: the site's Media Session handlers and its players (media/pageScripts.ts).
     await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_HOOK })
+    // YouTube: a video format the graphics chip decodes (media/videoCodecs.ts).
+    await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: VIDEO_CODEC_HOOK })
   } catch (err) {
     console.warn('[ua] could not install window.chrome shim', err)
   }
